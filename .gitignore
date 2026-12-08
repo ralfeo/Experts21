@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.netlify/
+# Generated at build time from .claude/ and knowledge/ by scripts/build-team-data.mjs
+netlify/lib/generated/
+web/src/generated/
+.env
+.env.*

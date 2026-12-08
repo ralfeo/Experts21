@@ -26,6 +26,7 @@ responsibilities, deliverables, collaboration, MANDATORY knowledge review of kno
 ```
 3. Create `knowledge/<kebab-name>/README.md` describing what belongs in the folder.
 4. Update `docs/expert-roster.md`, `docs/agent-brains.md`, `CLAUDE.md` (team table) and the orchestrator's expert table in `multi-agent-orchestration`.
+5. The EnergyIQ Expert Chat web app compiles agents at build time (`scripts/build-team-data.mjs`). Keep the identity line `You are **Name**, Title on the EnergyIQ expert team`, a valid `model:` (opus/sonnet/haiku), skills that exist, and a `CLAUDE.md` team-table row. Then run `npm run build && npm test` before pushing.
 
 ## New skill checklist
 1. `.claude/skills/<kebab-name>/SKILL.md` with frontmatter `name` and `description` (what it does and when to use it).

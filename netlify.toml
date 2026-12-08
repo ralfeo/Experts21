@@ -1,0 +1,33 @@
+# EnergyIQ Expert Chat: Netlify configuration.
+# Secrets are NOT stored here. Set them in the Netlify UI (Site configuration > Environment variables):
+#   ANTHROPIC_API_KEY  (required)  Anthropic API key, used only by the server-side functions
+#   APP_PASSWORD       (optional)  if set, the app asks for this password
+# Optional tuning: EXECUTION_MODE (background|stream), EFFORT_CHAT / EFFORT_TEAM / EFFORT_SYNTHESIS
+# (low|medium|high|xhigh|max), TEAM_MAX_EXPERTS, MODEL_OPUS / MODEL_SONNET / MODEL_HAIKU,
+# DISABLE_MODEL_FALLBACKS. See docs/deployment-netlify.md.
+
+[build]
+  command = "npm run build"     # compiles .claude/agents, .claude/skills and knowledge/ into the app, typechecks, builds React
+  publish = "dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"
+
+[dev]
+  # `netlify dev` runs Vite and the functions together on http://localhost:8888
+  command = "npx vite --port 5173"
+  targetPort = 5173
+  port = 8888
+  framework = "#custom"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"

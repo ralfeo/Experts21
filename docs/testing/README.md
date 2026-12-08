@@ -7,6 +7,7 @@
 | [verify_ng_test_001.py](verify_ng_test_001.py) | Independent Python verification of every number in the agent responses (`python3 docs/testing/verify_ng_test_001.py`) |
 | [heatwave-test-results.md](heatwave-test-results.md) | Pre-build readiness test: repository verification plus individual (financial-analyst) and orchestrator tests on the Scenario 1 heat wave, with outstanding issues |
 | [verify_heatwave_s1.py](verify_heatwave_s1.py) | Independent verification of the heat-wave test numbers (`python3 docs/testing/verify_heatwave_s1.py`: 92 checks) |
+| [web-app-test-results.md](web-app-test-results.md) | EnergyIQ Expert Chat web app: production build, function tests (`npm test`) and UI smoke tests through the Netlify runtime |
 | [results/](results/) | Captured raw responses, expert hand-backs and tool traces from the test runs |
 
 Test document (FICTIONAL): [`knowledge/natural-gas-trader/fictional-gas-procurement-test-report.md`](../../knowledge/natural-gas-trader/fictional-gas-procurement-test-report.md)

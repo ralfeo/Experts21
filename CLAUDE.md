@@ -1,7 +1,7 @@
 # CLAUDE.md: EnergyIQ Synthetic Expert Team
 
 ## Project
-**EnergyIQ** is an AI-powered energy procurement and risk management platform for **electric utilities**, and in particular their Energy Marketing & Trading (EM&T) departments. This repository holds the platform's foundation: a team of **20 synthetic energy professionals**, built as Claude Code project subagents, together with the skills, knowledge folders, research and tests that support them. The web application is **not** built yet.
+**EnergyIQ** is an AI-powered energy procurement and risk management platform for **electric utilities**, and in particular their Energy Marketing & Trading (EM&T) departments. This repository holds the platform's foundation: a team of **20 synthetic energy professionals**, built as Claude Code project subagents, together with the skills, knowledge folders, research and tests that support them, plus the **EnergyIQ Expert Chat**: a minimal React + Netlify web app that serves these same agents (see `docs/deployment-netlify.md`). The financial simulator, weather dashboard and advanced analytics are **not** built yet.
 
 **Customers:** electric utilities (investor-owned, municipal, cooperative). **Users:** energy traders, gas schedulers, procurement specialists, financial analysts, risk managers and business leaders.
 
@@ -22,7 +22,14 @@ docs/research/         Shared industry research and research index (README.md)
 docs/expert-roster.md  Roster, responsibilities, skill matrix
 docs/agent-brains.md   Personalities, identities, model selections and reasoning
 docs/how-to-talk-to-your-experts.md  Scenarios and prompt examples
-docs/testing/          Agent test plans and results
+docs/testing/          Agent and web-app test plans and results
+docs/deployment-netlify.md  How to deploy the expert chat web app
+web/                   React front end (Vite); builds to dist/
+netlify/functions/     Server-side Netlify Functions (Anthropic API calls; key never reaches the browser)
+netlify/lib/           Shared server code: prompt assembly, team engine, calculate tool, auth, job store
+scripts/build-team-data.mjs  Compiles .claude/agents, .claude/skills, knowledge/ and docs/research/ into the app at build time
+tests/                 Function tests against a mock Anthropic API (npm test) and a UI smoke test
+netlify.toml           Netlify build and function settings (no secrets)
 ```
 
 ## The team
@@ -68,6 +75,19 @@ Every agent has `knowledge/<agent-name>/` with a README that explains what belon
 - **Non-interactive:** `claude -p "Use the orchestrator agent to ..."`
 
 More examples: `docs/how-to-talk-to-your-experts.md`. Test procedures: `docs/testing/`.
+
+## Web app (EnergyIQ Expert Chat)
+- **It uses the agents as they are.** On every build, `scripts/build-team-data.mjs` compiles each agent's `.md` body, its frontmatter `skills:` and model, its `knowledge/<agent>/` files and `docs/research/` into the server functions. Changing an agent, skill or knowledge document and redeploying changes the app. Keep the identity line format `You are **Name**, Title on the EnergyIQ expert team` (the app reads names and titles from it) and the team table above (the app reads one-line purposes from it).
+- **Models:** `opus` → `claude-opus-5-5`, `sonnet` → `claude-sonnet-5-5`, `haiku` → `claude-haiku-5-5`. These can be overridden per tier with `MODEL_OPUS`, `MODEL_SONNET` and `MODEL_HAIKU`.
+- **Ask the Whole Team:**
+  - The orchestrator plans: experts, briefs and dependency stages.
+  - The experts run stage by stage.
+  - `calculation-auditor` verifies with the `calculate` tool.
+  - The orchestrator consolidates.
+- **Secrets:**
+  - `ANTHROPIC_API_KEY` is used only server-side. `APP_PASSWORD` optionally gates the app.
+  - Both are set in Netlify environment variables and never committed.
+- Before pushing app changes, run `npm run build` and `npm test`. `npm test` uses a mock API: no key, no cost.
 
 ## Standards (apply to all work in this repo)
 - Use credible, public industry information. **Cite sources.** Label statements **[VERIFIED]**, **[CONTEXT]** or **[HYPOTHETICAL]**.
