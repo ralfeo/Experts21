@@ -89,3 +89,19 @@ Verify the key yourself:
 ```bash
 python3 -c "V0=500000;V1=V0*1.25;print(V1, V0*3.5, V1*4.55, V1*3.5, V0*3.5+(V1-V0)*4.55, .7*V1*3.5+.3*V1*4.55, 25000*1.5)"
 ```
+
+## Heat-wave readiness tests (Scenario 1)
+
+These are blind tests: the inputs are in the prompt, and the agents are told not to open the scenario file, which contains the answer key.
+
+**Individual expert (financial-analyst):**
+```bash
+claude -p "Use the financial-analyst subagent for this task. Pass it this request verbatim: \"Fiona, HYPOTHETICAL Florida summer heat-wave test for fictional Example Florida Utility (do NOT open docs/how-to-talk-to-your-experts.md; it contains an answer key and this is a blind test). Inputs: normal July gas burn 3,100,000 MMBtu (100,000 MMBtu/d x 31 days); a 10-day heat wave raises burn 18% on those days; the other 21 days run 5% above normal; budget price \$3.40/MMBtu; 60% of the NORMAL burn is hedged at a fixed \$3.30/MMBtu; all other gas is bought at spot \$4.60/MMBtu. Calculate: (1) total July requirement, (2) original budget, (3) projected total fuel cost, (4) variance vs budget split into volume and price effects, (5) remaining exposure per \$0.10/MMBtu spot move, (6) effective hedge ratio after the heat wave, and (7) your recommendation to the CFO. Review your knowledge folder first and identify exactly which knowledge documents you used.\" Return the subagent full response unedited." --output-format stream-json --verbose --allowedTools "Agent" "Read" "Grep" "Glob" "Bash(python3:*)" > hw1.jsonl
+```
+
+**Orchestrator team test:** run `claude --agent orchestrator` and paste the prompt quoted at the top of [`results/heatwave-test2-trace.md`](results/heatwave-test2-trace.md), or the equivalent from [`heatwave-test-results.md`](heatwave-test-results.md). In short: give the same inputs, add "Management also asks whether buying peak power instead of running gas peakers could reduce cost", request the 9 sections plus the participation log, conflict log, knowledge documents and auditor table, and include the blind-test instruction.
+
+**Answer key:** 3,385,000 MMBtu; budget $10,540,000; cost $13,153,000; variance +$2,613,000 (volume $969,000, price $1,644,000); $152,500 per $0.10; hedge ratio 54.9%. Check every number in a response with:
+```bash
+python3 docs/testing/verify_heatwave_s1.py
+```
