@@ -33,4 +33,4 @@ This folder is the long-term memory of the **natural-gas-trader** agent. The age
 ## Index
 | File | Status | Summary |
 |---|---|---|
-| _(none yet)_ | | |
+| [fictional-gas-procurement-test-report.md](fictional-gas-procurement-test-report.md) | FICTIONAL / FOR TESTING | Test case NG-TEST-001: 98°F, 500,000→625,000 MMBtu, $3.50→$4.55/MMBtu, fixed/spot/hybrid, pipeline constraint |
