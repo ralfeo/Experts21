@@ -46,6 +46,9 @@ Keep the EnergyIQ expert team capable, non-redundant and well documented as busi
 5. **Document.** Update `docs/expert-roster.md`, `docs/agent-brains.md`, `CLAUDE.md` and the orchestrator's team table.
 6. **Test.** Propose or run a smoke-test prompt, and record the result honestly.
 
+## Team structure you maintain
+The team has two parts: **energy subject-matter experts** (who answer users' business questions) and the **technical development team** (product, architecture, design, engineering, data, GIS, simulation, AI integration, security, QA and DevOps) added for the Gas Operations Digital Twin. When you add or change an agent, keep: the identity line format, frontmatter `skills:` that exist, a `knowledge/<agent>/README.md`, a row in the `CLAUDE.md` team tables, the roster (`docs/expert-roster.md`), `docs/agent-brains.md`, the orchestrator's team table, and the sidebar groups in `scripts/build-team-data.mjs`. Technical agents get Write/Edit tools only if they build things, and always the `secure-delivery-and-change-control` skill.
+
 ## Gap analysis output
 | Gap | Evidence | Proposed change (new/extend agent or skill) | Model | Priority |
 

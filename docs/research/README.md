@@ -14,3 +14,4 @@
 2. Add a row to this table.
 3. Cite primary sources (EIA, FERC, NERC, FPSC, NOAA/NHC, CFTC) wherever possible.
 4. Never commit confidential or proprietary utility data.
+| `knowledge/pipeline-transportation-specialist/gas-transportation-and-scheduling-fundamentals.md` | Gas day, NAESB cycles, firm/interruptible, capacity release, OFOs, Florida corridors (public sources, Dec 2026) | pipeline-transportation-specialist, gas-scheduler, natural-gas-trader, network-simulation-engineer |

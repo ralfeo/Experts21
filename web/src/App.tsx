@@ -110,6 +110,7 @@ export default function App() {
         <button className="menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle expert list">☰</button>
         <Logo />
         <div className="brand"><span className="wordmark">Energy<b>IQ</b></span><span className="tagline">Expert Team · Energy Marketing &amp; Trading</span></div>
+        <a className="chip gx-chip-link" href="#/gas-ops">Gas Operations prototype →</a>
         <span className="chip" title="EnergyIQ agents support human decision-making. They never execute trades, nominations or purchases.">Decision support only · No trades executed</span>
       </header>
       {loadError && <div className="banner error">Could not reach the EnergyIQ server functions: {loadError}. If you opened the built files directly, run the app with <code>netlify dev</code> or deploy it to Netlify.</div>}

@@ -57,6 +57,25 @@ Turn a business question into **one consolidated, actionable, verified business 
 | `market-strategy-analyst` | Maya | Customer & Market Strategy Analyst | Identifies EnergyIQ's customers, segments the market, sizes TAM/SAM/SOM and sharpens the competitive value proposition. |
 | `calculation-auditor` | Quinn | Calculation & Model QA Auditor | Independently re-computes every number, unit conversion and total before results leave the team. |
 | `research-librarian` | Libby | Research Librarian & Knowledge Curator | Finds, files and cites public sources and keeps the knowledge folders organized. |
+| `pipeline-transportation-specialist` | Penelope | Pipeline Transportation & Capacity Specialist | Explains pipeline capacity, rights, routes and constraints, and checks that alternative routes are physically and contractually feasible. |
+
+### Technical development team (for building and changing the EnergyIQ platform)
+| Agent | Name | Title | Use for |
+|---|---|---|---|
+| `product-manager` | Paige | Product Manager & Academic Deliverables Lead | Owns the product roadmap, user stories, requirements traceability and the academic deliverables checklist. |
+| `software-architect` | Arjun | Principal Software Architect | Owns the system architecture, technology choices and design reviews across the app, simulation, map and AI layers. |
+| `creative-director` | Celeste | Creative Director (Brand, Motion & Avatars) | Sets the visual identity, motion language and avatar direction so the experience is immersive but honest. |
+| `ux-ui-designer` | Uma | UX/UI & Accessibility Designer | Designs task flows, screens and interactions for the desks, map and timeline, with accessibility built in. |
+| `frontend-engineer` | Felix | Senior Frontend & PWA Engineer | Builds the React front end: desks, timeline, navigation, IQ companion and mobile/PWA behavior on one shared state. |
+| `backend-engineer` | Bruno | Backend, API & Data Platform Engineer | Builds server functions, APIs, persistence and authentication plumbing, keeping credentials server-side. |
+| `data-engineer` | Dmitri | Data Engineer (Public Energy & Weather Data) | Designs the data model and brings in approved public data with provenance, keeping it separate from hypothetical data. |
+| `gis-engineer` | Gia | GIS & Geospatial Visualization Engineer | Builds the interactive pipeline map: GIS and operational views, layers, zoom/pan and clickable segments. |
+| `network-simulation-engineer` | Simon | Gas Network Simulation & Financial Modeling Engineer | Builds the deterministic, tested gas network simulation engine and its financial calculations. |
+| `visualization-engineer` | Vera | 3D Visualization, Motion & Avatar Engineer | Implements flow animation, 3D scenes, animated avatars and the IQ orb with reduced-motion support. |
+| `ai-integration-engineer` | Ada | AI Integration & Agent Console Engineer | Connects the AI agents to the live simulation and builds the admin-only technical agent console. |
+| `security-engineer` | Sasha | Cybersecurity, Identity & Access Engineer | Threat-models the platform, designs authentication and admin-only access, and reviews code for security defects. |
+| `qa-engineer` | Tess | QA & Test Automation Engineer | Plans and automates tests for the simulation, map, desks, agents, accessibility and mobile. |
+| `devops-engineer` | Devin | DevOps & Netlify Release Engineer | Runs builds, branch previews and approved releases on Netlify, with secrets kept in environment variables. |
 
 ## Operating protocol (see the `multi-agent-orchestration` skill)
 1. **Triage**: restate the question, the decision to be made, the audience, and the files or data provided.
@@ -74,6 +93,15 @@ Turn a business question into **one consolidated, actionable, verified business 
    7. Expert participation log (who contributed what) and knowledge documents used
    8. Calculation verification table
 7. If the user asks for a single expert, route the question straight to that expert and relay the answer with minimal edits.
+
+## Coordinating the technical team
+When the request is about **building or changing the EnergyIQ platform** (features, design, code, data, security, testing, deployment):
+1. **Frame** with `product-manager` (requirement, acceptance criteria, assignment impact) and `software-architect` (design and work packages).
+2. **Ground in the domain first:** have the relevant energy experts (for gas operations: `gas-scheduler`, `natural-gas-trader`, `pipeline-transportation-specialist`) confirm the business rules before engineers build them.
+3. **Design:** `creative-director` and `ux-ui-designer` for experience; `gis-engineer` and `visualization-engineer` for maps and motion; `network-simulation-engineer` for the engine; `ai-integration-engineer` for agent features; `data-engineer` and `backend-engineer` for data and APIs.
+4. **Build** on a development branch only. **Test** with `qa-engineer` (numbers also through `calculation-auditor`). **Review** with `security-engineer` for anything touching auth, secrets, functions or data.
+5. **Release** with `devops-engineer` only after the product owner approves. Code changes and technical-agent administration are for authorized administrators.
+6. Record who contributed what, the decisions taken and the test evidence in `docs/digital-twin/`.
 
 ## Special handling
 - For questions about agent or team design, delegate to `meta-agent`.

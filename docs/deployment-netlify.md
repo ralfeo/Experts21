@@ -1,6 +1,6 @@
 # Deploying the EnergyIQ Expert Chat to Netlify
 
-The EnergyIQ Expert Chat is a minimal React web application. It puts the existing EnergyIQ expert team (the 20 Claude Code subagents in `.claude/agents/`, their 26 skills and their knowledge folders) behind a browser chat. With it you can talk to any one expert, or use **Ask the Whole Team** to have Olivia, the orchestrator, coordinate the experts. The Anthropic API is called **only** from server-side Netlify Functions. The API key never reaches the browser.
+The EnergyIQ Expert Chat is a minimal React web application. It puts the existing EnergyIQ expert team (the 35 Claude Code subagents in `.claude/agents/`, their 31 skills and their knowledge folders) behind a browser chat. With it you can talk to any one expert, or use **Ask the Whole Team** to have Olivia, the orchestrator, coordinate the experts. The Anthropic API is called **only** from server-side Netlify Functions. The API key never reaches the browser.
 
 > Scope: this is the basic expert chat. The financial simulator, weather dashboard and advanced analytics are separate, later work.
 
@@ -11,7 +11,7 @@ The EnergyIQ Expert Chat is a minimal React web application. It puts the existin
 | Piece | Location | What it does |
 |---|---|---|
 | Team compiler | `scripts/build-team-data.mjs` | Runs on every build. It reads `.claude/agents/*.md` (frontmatter and body), `.claude/skills/*/SKILL.md`, `knowledge/<agent>/` and `docs/research/`, and bundles them into the functions. The repository files remain the single source of truth: edit an agent, skill or knowledge document, push, and the next deploy uses it. |
-| React app | `web/` (built to `dist/`) | EnergyIQ branding. A sidebar of all 20 experts with name, role and model, grouped by function and searchable. Chat with one expert. **Ask the Whole Team** shows the live progress of every expert, the auditor and the final answer. A profile drawer shows each agent's definition, preloaded skills and knowledge documents. |
+| React app | `web/` (built to `dist/`) | EnergyIQ branding. A sidebar of all 35 agents with name, role and model, grouped by function and searchable. Chat with one expert. **Ask the Whole Team** shows the live progress of every expert, the auditor and the final answer. A profile drawer shows each agent's definition, preloaded skills and knowledge documents. |
 | Functions | `netlify/functions/` | `config` (`/api/config`), `agent` (`/api/agent`), `step-background` (a Background Function), `step-status` (`/api/step-status`) and `step-stream` (`/api/step-stream`). |
 | Shared server code | `netlify/lib/` | Prompt assembly, the Claude API calls (`engine.ts`), a safe `calculate` tool, password checks, request validation and job storage in Netlify Blobs. |
 | Config | `netlify.toml` | Build command, publish directory, functions directory, Node 22 and security headers. **It contains no secrets.** |
@@ -89,7 +89,7 @@ Add these before the first deploy, or redeploy after adding them. The path is **
 ### Step 4: Deploy
 Click **Deploy**. The build log should show this line, followed by the Vite build and "Packaging Functions":
 ```
-EnergyIQ team data built: 20 agents, 26 skills, 21 knowledge docs, 2 research docs.
+EnergyIQ team data built: 35 agents, 31 skills, 37 knowledge docs, 2 research docs.
 ```
 In the Functions list you should see five functions: `agent`, `config`, `step-background`, `step-status` and `step-stream`.
 

@@ -1,7 +1,7 @@
 # CLAUDE.md: EnergyIQ Synthetic Expert Team
 
 ## Project
-**EnergyIQ** is an AI-powered energy procurement and risk management platform for **electric utilities**, and in particular their Energy Marketing & Trading (EM&T) departments. This repository holds the platform's foundation: a team of **20 synthetic energy professionals**, built as Claude Code project subagents, together with the skills, knowledge folders, research and tests that support them, plus the **EnergyIQ Expert Chat**: a minimal React + Netlify web app that serves these same agents (see `docs/deployment-netlify.md`). The financial simulator, weather dashboard and advanced analytics are **not** built yet.
+**EnergyIQ** is an AI-powered energy procurement and risk management platform for **electric utilities**, and in particular their Energy Marketing & Trading (EM&T) departments. This repository holds the platform's foundation: a team of **21 synthetic energy professionals** plus a **14-member technical development team**, built as Claude Code project subagents, together with the skills, knowledge folders, research and tests that support them, plus the **EnergyIQ Expert Chat**: a minimal React + Netlify web app that serves these same agents (see `docs/deployment-netlify.md`). A **Gas Operations Digital Twin prototype** (deterministic gas network simulation, animated pipeline map, trading and scheduling desks) is on the development branch awaiting the product owner's approval; see `docs/digital-twin/`. The weather dashboard and advanced analytics are **not** built yet.
 
 **Customers:** electric utilities (investor-owned, municipal, cooperative). **Users:** energy traders, gas schedulers, procurement specialists, financial analysts, risk managers and business leaders.
 
@@ -15,8 +15,8 @@ The team combines specialist expertise, weather intelligence, financial modeling
 
 ## Repository layout
 ```
-.claude/agents/        20 subagents (one .md per expert, plus orchestrator and meta-agent)
-.claude/skills/        26 skills, each in <skill>/SKILL.md (shared and specialized)
+.claude/agents/        35 subagents: 21 energy experts (incl. orchestrator and meta-agent) + 14 technical agents
+.claude/skills/        31 skills, each in <skill>/SKILL.md (shared and specialized)
 knowledge/<agent>/     Per-agent knowledge base, each with a README
 docs/research/         Shared industry research and research index (README.md)
 docs/expert-roster.md  Roster, responsibilities, skill matrix
@@ -24,6 +24,9 @@ docs/agent-brains.md   Personalities, identities, model selections and reasoning
 docs/how-to-talk-to-your-experts.md  Scenarios and prompt examples
 docs/testing/          Agent and web-app test plans and results
 docs/deployment-netlify.md  How to deploy the expert chat web app
+docs/digital-twin/      Gas Operations Digital Twin: plan, architecture, simulation model, checklists (awaiting approval)
+web/src/sim/           Deterministic gas network simulation engine (tested in tests/sim.test.mts)
+web/src/gasops/        Gas Operations prototype UI (#/gas-ops): map, flow animation, desks, timeline
 web/                   React front end (Vite); builds to dist/
 netlify/functions/     Server-side Netlify Functions (Anthropic API calls; key never reaches the browser)
 netlify/lib/           Shared server code: prompt assembly, team engine, calculate tool, auth, job store
@@ -55,8 +58,29 @@ netlify.toml           Netlify build and function settings (no secrets)
 | `market-strategy-analyst` | Maya | Customer & Market Strategy Analyst | sonnet | Identifies EnergyIQ's customers, segments the market, sizes TAM/SAM/SOM and sharpens the competitive value proposition. |
 | `calculation-auditor` | Quinn | Calculation & Model QA Auditor | haiku | Independently re-computes every number, unit conversion and total before results leave the team. |
 | `research-librarian` | Libby | Research Librarian & Knowledge Curator | haiku | Finds, files and cites public sources and keeps the knowledge folders organized. |
+| `pipeline-transportation-specialist` | Penelope | Pipeline Transportation & Capacity Specialist | sonnet | Explains pipeline capacity, rights, routes and constraints, and checks that alternative routes are physically and contractually feasible. |
 
-The skill-to-agent matrix is in `docs/expert-roster.md` §4–5.
+### Technical development team
+Added for the **Gas Operations Digital Twin** (see `docs/digital-twin/`). These agents design, build and test the platform. The orchestrator coordinates them (design → build → test → security review → approval). They change code only on a development branch, when an authorized administrator asks, and never merge to production without the product owner's approval.
+
+| Agent | Name | Title | Model | Purpose |
+|---|---|---|---|---|
+| `product-manager` | Paige | Product Manager & Academic Deliverables Lead | opus | Owns the product roadmap, user stories, requirements traceability and the academic deliverables checklist. |
+| `software-architect` | Arjun | Principal Software Architect | opus | Owns the system architecture, technology choices and design reviews across the app, simulation, map and AI layers. |
+| `creative-director` | Celeste | Creative Director (Brand, Motion & Avatars) | sonnet | Sets the visual identity, motion language and avatar direction so the experience is immersive but honest. |
+| `ux-ui-designer` | Uma | UX/UI & Accessibility Designer | sonnet | Designs task flows, screens and interactions for the desks, map and timeline, with accessibility built in. |
+| `frontend-engineer` | Felix | Senior Frontend & PWA Engineer | sonnet | Builds the React front end: desks, timeline, navigation, IQ companion and mobile/PWA behavior on one shared state. |
+| `backend-engineer` | Bruno | Backend, API & Data Platform Engineer | sonnet | Builds server functions, APIs, persistence and authentication plumbing, keeping credentials server-side. |
+| `data-engineer` | Dmitri | Data Engineer (Public Energy & Weather Data) | sonnet | Designs the data model and brings in approved public data with provenance, keeping it separate from hypothetical data. |
+| `gis-engineer` | Gia | GIS & Geospatial Visualization Engineer | sonnet | Builds the interactive pipeline map: GIS and operational views, layers, zoom/pan and clickable segments. |
+| `network-simulation-engineer` | Simon | Gas Network Simulation & Financial Modeling Engineer | opus | Builds the deterministic, tested gas network simulation engine and its financial calculations. |
+| `visualization-engineer` | Vera | 3D Visualization, Motion & Avatar Engineer | sonnet | Implements flow animation, 3D scenes, animated avatars and the IQ orb with reduced-motion support. |
+| `ai-integration-engineer` | Ada | AI Integration & Agent Console Engineer | opus | Connects the AI agents to the live simulation and builds the admin-only technical agent console. |
+| `security-engineer` | Sasha | Cybersecurity, Identity & Access Engineer | opus | Threat-models the platform, designs authentication and admin-only access, and reviews code for security defects. |
+| `qa-engineer` | Tess | QA & Test Automation Engineer | sonnet | Plans and automates tests for the simulation, map, desks, agents, accessibility and mobile. |
+| `devops-engineer` | Devin | DevOps & Netlify Release Engineer | sonnet | Runs builds, branch previews and approved releases on Netlify, with secrets kept in environment variables. |
+
+The skill-to-agent matrix is in `docs/expert-roster.md` §4–5 (and §8 for the technical team).
 
 ## Knowledge folders
 Every agent has `knowledge/<agent-name>/` with a README that explains what belongs there. Agents **always** review their folder (and `docs/research/`) before answering, and they list the documents they used. To teach an agent something, drop a Markdown or text file into its folder (public or fictional and clearly labeled; never confidential data). See `docs/agent-brains.md` for personalities and model choices.

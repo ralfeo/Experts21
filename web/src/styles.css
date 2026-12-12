@@ -155,3 +155,6 @@ details.doc summary { cursor: pointer; }
   .chat-head { flex-wrap: wrap; }
   .messages, .composer { padding-left: 12px; padding-right: 12px; }
 }
+
+.gx-chip-link { text-decoration: none; background: rgba(34, 211, 238, .15); border-color: rgba(34, 211, 238, .5); }
+.gx-chip-link + .chip { margin-left: 0; }

@@ -66,9 +66,11 @@ describe("calculator tool", () => {
 });
 
 describe("team data compiled from the repository", () => {
-  test("all 20 agents, 26 skills and knowledge folders are bundled", () => {
-    assert.equal(team.agents.length, 20);
-    assert.equal(Object.keys(team.skills).length, 26);
+  test("all 35 agents (21 SMEs + 14 technical), 31 skills and knowledge folders are bundled", () => {
+    assert.equal(team.agents.length, 35);
+    assert.equal(Object.keys(team.skills).length, 31);
+    assert.equal(team.agents.filter((a) => a.group === "Technical development team").length, 14);
+    assert.ok(team.agents.every((a) => a.group !== "Other experts"), "every agent has a sidebar group");
     assert.ok(team.research.some((d) => d.path === "docs/research/florida-energy-market-research.md"));
     for (const a of team.agents) {
       assert.ok(a.knowledge.some((d) => d.path === `knowledge/${a.id}/README.md`), `${a.id} README`);

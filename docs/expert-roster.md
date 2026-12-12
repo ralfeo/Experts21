@@ -687,3 +687,6 @@ Column numbers match the numbering in §2.
 - Never execute real trades or purchases. All recommendations support human decision-makers.
 - Never present simulated savings as guaranteed outcomes.
 - Verify every financial calculation (through `calculation-auditor`) and state limitations.
+
+## 8. Digital twin expansion (December 2026): SME addition and technical development team
+For the Gas Operations Digital Twin the team grew to **35 agents**: one new SME, `pipeline-transportation-specialist` (Penelope), and a **14-member technical development team** coordinated by the orchestrator. Roster, model choices, the coverage map of the 24 requested capability areas and the skill matrix are in `docs/digital-twin/01-technical-agent-roster.md` and `docs/digital-twin/02-responsibilities-skills-knowledge.md`. New skills: `gas-network-simulation`, `gis-pipeline-visualization`, `web-app-engineering-standards`, `secure-delivery-and-change-control`, `product-requirements-traceability`.

@@ -61,10 +61,11 @@ const research = listFiles(path.join(root, "docs", "research"), [".md", ".txt"])
 // ---- agents ---------------------------------------------------------------
 const GROUPS = [
   ["Leadership & coordination", ["orchestrator", "emt-director", "meta-agent"]],
-  ["Trading & scheduling", ["natural-gas-trader", "power-trader", "gas-scheduler", "contracts-procurement-specialist"]],
+  ["Trading & scheduling", ["natural-gas-trader", "gas-scheduler", "pipeline-transportation-specialist", "power-trader", "contracts-procurement-specialist"]],
   ["Weather, demand & markets", ["meteorologist", "load-forecasting-analyst", "energy-market-analyst", "generation-dispatch-analyst"]],
   ["Risk, finance & compliance", ["commodity-risk-analyst", "financial-analyst", "regulatory-compliance-specialist", "supply-reliability-specialist"]],
   ["Business, insight & quality", ["bi-data-analytics-specialist", "business-strategy-revenue-analyst", "market-strategy-analyst", "calculation-auditor", "research-librarian"]],
+  ["Technical development team", ["product-manager", "software-architect", "creative-director", "ux-ui-designer", "frontend-engineer", "backend-engineer", "data-engineer", "gis-engineer", "network-simulation-engineer", "visualization-engineer", "ai-integration-engineer", "security-engineer", "qa-engineer", "devops-engineer"]],
 ];
 const groupOf = (id) => GROUPS.find(([, ids]) => ids.includes(id))?.[0] ?? "Other experts";
 const order = GROUPS.flatMap(([, ids]) => ids);

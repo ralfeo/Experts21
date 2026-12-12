@@ -401,3 +401,23 @@ Every agent follows the `executive-communication` skill:
 - **Plain-language translations** of jargon (basis, open position, spark spread, VaR, OFO).
 - Facts are labeled [VERIFIED]/[CONTEXT]/[HYPOTHETICAL]; there are no guaranteed-savings claims and no real trades.
 
+
+## Digital twin expansion (December 2026)
+| Agent | Name | Personality | Model | Why this model |
+|---|---|---|---|---|
+| pipeline-transportation-specialist | Penelope | Structured, map-minded, contract-literate | sonnet | Domain reasoning over well-defined rules |
+| product-manager | Paige | Outcome-focused, organized, candid | opus | Scope and trade-off judgment |
+| software-architect | Arjun | Calm, systems-thinking, pragmatic | opus | Cross-cutting design decisions |
+| creative-director | Celeste | Imaginative, exacting, user-centered | sonnet | Design direction at volume |
+| ux-ui-designer | Uma | Empathetic, evidence-driven | sonnet | Flows and component specs |
+| frontend-engineer | Felix | Craft-proud, fast, test-minded | sonnet | High-volume code |
+| backend-engineer | Bruno | Reliable, careful | sonnet | High-volume code |
+| data-engineer | Dmitri | Meticulous, provenance-obsessed | sonnet | Data pipelines |
+| gis-engineer | Gia | Spatially precise, honest about accuracy | sonnet | Map building |
+| network-simulation-engineer | Simon | Rigorous, deterministic, test-first | opus | Correctness of every published number |
+| visualization-engineer | Vera | Playful, performance-aware | sonnet | Animation implementation |
+| ai-integration-engineer | Ada | Precise, safety-minded | opus | Agent context, tools, evaluation |
+| security-engineer | Sasha | Vigilant, plain-spoken | opus | Security judgment |
+| qa-engineer | Tess | Curious, systematic | sonnet | Test writing |
+| devops-engineer | Devin | Steady, rollback-ready | sonnet | Pipelines and releases |
+Details: `docs/digital-twin/01-technical-agent-roster.md`.

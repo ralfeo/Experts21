@@ -18,7 +18,11 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return body as T;
 }
 
-export const fetchConfig = () => getJson<AppConfig>("/api/config");
+export const fetchConfig = async () => {
+  const c = await getJson<AppConfig>("/api/config");
+  if (!c || typeof c !== "object" || !c.models) throw new Error("the /api/config function did not answer (static preview without Netlify Functions?)");
+  return c;
+};
 export const fetchAgentInfo = (id: string) => getJson<AgentInfo>(`/api/agent?id=${encodeURIComponent(id)}`);
 
 export interface AgentInfo {
