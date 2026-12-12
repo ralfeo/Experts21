@@ -1,6 +1,6 @@
 // HTTP helpers shared by the Netlify Functions: password check, JSON responses, payload validation.
 import { createHash, timingSafeEqual } from "node:crypto";
-import { getAgent, team } from "./team.ts";
+import { getPublicAgent, team } from "./team.ts";
 import type { ChatTurn, ExpertResult, PlanExpert, Step, TeamPlan } from "./types.ts";
 
 export const PASSWORD_HEADER = "x-energyiq-password";
@@ -23,7 +23,19 @@ export function json(body: unknown, status = 200): Response {
 
 export const unauthorized = () => json({ error: "Password required or incorrect." }, 401);
 
-export class BadRequest extends Error {}
+export class BadRequest extends Error {
+  /** HTTP status a handler should return (functions that predate this field use 400). */
+  readonly status: number = 400;
+}
+
+/**
+ * A nonexistent agent id and a technical agent id (without a Studio session) produce this exact
+ * error, so the response reveals nothing about which technical agents exist (spec §3a fix 5).
+ */
+export class UnknownAgent extends BadRequest {
+  override readonly status = 404;
+  constructor(id: string) { super(`Unknown agent '${id}'`); }
+}
 
 const MAX_TEXT = 60_000;
 const str = (v: unknown, field: string, max = MAX_TEXT): string => {
@@ -38,7 +50,7 @@ const arr = (v: unknown, field: string, max: number): unknown[] => {
 };
 const agentId = (v: unknown, field: string): string => {
   const id = str(v, field, 100);
-  if (!getAgent(id)) throw new BadRequest(`${field}: unknown agent '${id}'`);
+  if (!getPublicAgent(id)) throw new UnknownAgent(id);
   return id;
 };
 

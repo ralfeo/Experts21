@@ -65,7 +65,7 @@ const GROUPS = [
   ["Weather, demand & markets", ["meteorologist", "load-forecasting-analyst", "energy-market-analyst", "generation-dispatch-analyst"]],
   ["Risk, finance & compliance", ["commodity-risk-analyst", "financial-analyst", "regulatory-compliance-specialist", "supply-reliability-specialist"]],
   ["Business, insight & quality", ["bi-data-analytics-specialist", "business-strategy-revenue-analyst", "market-strategy-analyst", "calculation-auditor", "research-librarian"]],
-  ["Technical development team", ["product-manager", "software-architect", "creative-director", "ux-ui-designer", "frontend-engineer", "backend-engineer", "data-engineer", "gis-engineer", "network-simulation-engineer", "visualization-engineer", "ai-integration-engineer", "security-engineer", "qa-engineer", "devops-engineer"]],
+  ["Technical development team", ["product-manager", "software-architect", "creative-director", "ux-ui-designer", "ui-designer-apple-liquid-glass", "ux-designer-apple-hig", "frontend-engineer", "backend-engineer", "data-engineer", "gis-engineer", "network-simulation-engineer", "visualization-engineer", "ai-integration-engineer", "security-engineer", "qa-engineer", "devops-engineer"]],
 ];
 const groupOf = (id) => GROUPS.find(([, ids]) => ids.includes(id))?.[0] ?? "Other experts";
 const order = GROUPS.flatMap(([, ids]) => ids);
@@ -114,27 +114,62 @@ agents.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1
 if (!agents.find((a) => a.id === "orchestrator")) throw new Error("orchestrator agent missing");
 if (!agents.find((a) => a.id === "calculation-auditor")) throw new Error("calculation-auditor agent missing");
 
-const builtFrom = { agents: agents.length, skills: Object.keys(skills).length, knowledgeDocs: agents.reduce((n, a) => n + a.knowledge.length, 0), researchDocs: research.length };
-const full = { builtFrom, agents, skills, research };
+// ---- audience (security spec §3a fix 1) -----------------------------------
+// Explicit allow-list of the 21 public SME agents (CLAUDE.md "The team" table).
+// Every other agent is technical: fail closed. Technical agents are served only
+// through the authenticated Technical Development Studio, never the public API.
+const PUBLIC_AGENTS = new Set([
+  "orchestrator", "meta-agent", "emt-director", "natural-gas-trader", "power-trader", "gas-scheduler",
+  "energy-market-analyst", "meteorologist", "load-forecasting-analyst", "commodity-risk-analyst",
+  "financial-analyst", "regulatory-compliance-specialist", "contracts-procurement-specialist",
+  "supply-reliability-specialist", "generation-dispatch-analyst", "bi-data-analytics-specialist",
+  "business-strategy-revenue-analyst", "market-strategy-analyst", "calculation-auditor",
+  "research-librarian", "pipeline-transportation-specialist",
+]);
+const TECHNICAL_GROUP = "Technical development team";
+for (const a of agents) a.audience = PUBLIC_AGENTS.has(a.id) ? "public" : "technical";
+const unclassified = agents.filter((a) => a.audience !== "public" && a.audience !== "technical").map((a) => a.id);
+if (unclassified.length) throw new Error(`Unclassified agent audience: ${unclassified.join(", ")}`);
+const missingPublic = [...PUBLIC_AGENTS].filter((id) => !agents.some((a) => a.id === id));
+if (missingPublic.length) throw new Error(`Public allow-list names agents that do not exist: ${missingPublic.join(", ")}`);
+// A technical agent placed in a public sidebar group, or a public agent in the technical group, is a
+// mislabel: fail the build. A technical agent missing from GROUPS stays technical (warn only).
+const publicGroups = new Set(GROUPS.map(([g]) => g).filter((g) => g !== TECHNICAL_GROUP));
+const misgrouped = agents
+  .filter((a) => (a.audience === "public" && !publicGroups.has(a.group)) || (a.audience === "technical" && publicGroups.has(a.group)))
+  .map((a) => `${a.id} (${a.audience} in "${a.group}")`);
+if (misgrouped.length) throw new Error(`Audience and sidebar group disagree: ${misgrouped.join(", ")}`);
+for (const a of agents.filter((x) => x.audience === "technical" && x.group !== TECHNICAL_GROUP)) {
+  console.warn(`build-team-data: ${a.id} is technical (not on the public allow-list) but not in GROUPS; add it to "${TECHNICAL_GROUP}".`);
+  a.group = TECHNICAL_GROUP;
+}
+const publicAgents = agents.filter((a) => a.audience === "public");
+const technicalAgents = agents.filter((a) => a.audience === "technical");
+
+// builtFrom is shown in the public app, so it counts public agents and their knowledge only.
+const builtFrom = { agents: publicAgents.length, skills: Object.keys(skills).length, knowledgeDocs: publicAgents.reduce((n, a) => n + a.knowledge.length, 0), researchDocs: research.length };
+// Server-only data: `agents` holds public agents only; technical agents live under `technicalAgents`.
+const full = { builtFrom, agents: publicAgents, technicalAgents, skills, research };
 
 // Server bundle: a TS module so esbuild (Netlify), tsc and Node all load it the same way.
 const ts = `// GENERATED by scripts/build-team-data.mjs. Do not edit; edit .claude/ and knowledge/ instead.\n` +
-  `import type { TeamData } from "../types.ts";\n` +
-  `const data: TeamData = JSON.parse(${JSON.stringify(JSON.stringify(full))});\n` +
+  `import type { CompiledTeam } from "../team.ts";\n` +
+  `const data: CompiledTeam = JSON.parse(${JSON.stringify(JSON.stringify(full))});\n` +
   `export default data;\n`;
 // The generated/ folders are git-ignored, so create them on a fresh checkout (e.g. a Netlify build).
 fs.mkdirSync(path.join(root, "netlify", "lib", "generated"), { recursive: true });
 fs.mkdirSync(path.join(root, "web", "src", "generated"), { recursive: true });
 fs.writeFileSync(path.join(root, "netlify", "lib", "generated", "team-data.ts"), ts);
 
-// Browser roster: metadata only (full definitions are served by /api/agent behind the password).
+// Browser roster: public agents' metadata only (full definitions are served by /api/agent behind
+// the password). Technical agents and their group never reach the browser bundle (spec §3a fix 2).
 const roster = {
   builtFrom,
-  groups: GROUPS.map(([g]) => g),
-  agents: agents.map(({ id, name, title, model, color, group, description, purpose, skills: s, knowledge, definitionPath }) => ({
+  groups: GROUPS.map(([g]) => g).filter((g) => publicAgents.some((a) => a.group === g)),
+  agents: publicAgents.map(({ id, name, title, model, color, group, description, purpose, skills: s, knowledge, definitionPath }) => ({
     id, name, title, model, color, group, description, purpose, skills: s, definitionPath, knowledgeDocs: knowledge.map((k) => k.path),
   })),
 };
 fs.writeFileSync(path.join(root, "web", "src", "generated", "roster.json"), JSON.stringify(roster, null, 2) + "\n");
 
-console.log(`EnergyIQ team data built: ${builtFrom.agents} agents, ${builtFrom.skills} skills, ${builtFrom.knowledgeDocs} knowledge docs, ${builtFrom.researchDocs} research docs.`);
+console.log(`EnergyIQ team data built: ${builtFrom.agents} public agents (+${technicalAgents.length} technical, server-side only), ${builtFrom.skills} skills, ${builtFrom.knowledgeDocs} knowledge docs, ${builtFrom.researchDocs} research docs.`);

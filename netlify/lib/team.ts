@@ -1,12 +1,35 @@
 // Access to the compiled EnergyIQ team and assembly of each agent's system prompt.
 import data from "./generated/team-data.ts";
-import type { Agent, Doc, ModelTier } from "./types.ts";
+import type { Agent, Doc, ModelTier, TeamData } from "./types.ts";
 
-export const team = data;
+/** Who may call an agent: public SMEs (Expert Chat) or technical agents (Studio session only). */
+export type Audience = "public" | "technical";
+export interface ClassifiedAgent extends Agent { audience: Audience }
+/** Compiled team. `agents` holds PUBLIC agents only; technical agents are server-side under `technicalAgents`. */
+export interface CompiledTeam extends TeamData { agents: ClassifiedAgent[]; technicalAgents: ClassifiedAgent[] }
 
-export function getAgent(id: string): Agent | undefined {
-  return team.agents.find((a) => a.id === id);
+export const team: CompiledTeam = data;
+
+/** Public lookup (Expert Chat, /api/agent, team plans). Technical or unknown ids both return undefined. */
+export function getPublicAgent(id: string): ClassifiedAgent | undefined {
+  return team.agents.find((a) => a.id === id && a.audience === "public");
 }
+
+/**
+ * Studio lookup: technical agents only. Call it ONLY after the Studio session check has passed
+ * (security spec §3b); it performs no authorization itself.
+ */
+export function getStudioAgent(id: string): ClassifiedAgent | undefined {
+  return team.technicalAgents.find((a) => a.id === id && a.audience === "technical");
+}
+
+/** Technical agents for the authenticated Studio roster. */
+export function studioAgents(): ClassifiedAgent[] {
+  return team.technicalAgents.filter((a) => a.audience === "technical");
+}
+
+/** @deprecated Use getPublicAgent (or getStudioAgent behind a Studio session). Kept as the public lookup. */
+export const getAgent = getPublicAgent;
 
 /** opus/sonnet/haiku in each agent's frontmatter -> current Claude model IDs (overridable per tier). */
 export function resolveModel(tier: ModelTier): string {
@@ -15,8 +38,9 @@ export function resolveModel(tier: ModelTier): string {
   return env || defaults[tier];
 }
 
+/** Documents a public team plan may attach: public agents' knowledge and shared research. Never technical knowledge. */
 export function allDocs(): Doc[] {
-  return [...team.agents.flatMap((a) => a.knowledge), ...team.research];
+  return [...team.agents.filter((a) => a.audience === "public").flatMap((a) => a.knowledge), ...team.research];
 }
 
 const docBlock = (d: Doc) => `<document path="${d.path}">\n${d.content}\n</document>`;

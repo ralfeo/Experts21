@@ -2,7 +2,7 @@
 // the Claude API using the agent's own definition, skills and knowledge.
 import Anthropic from "@anthropic-ai/sdk";
 import { runCalculations, type CalcItem } from "./calculator.ts";
-import { allDocs, buildSystemPrompt, getAgent, modeInstructions, resolveModel, team, type PromptMode } from "./team.ts";
+import { allDocs, buildSystemPrompt, getPublicAgent, modeInstructions, resolveModel, team, type PromptMode } from "./team.ts";
 import type { Agent, ChatTurn, ExpertResult, PlanExpert, Step, StepEvent, TeamPlan, Usage } from "./types.ts";
 
 type Emit = (e: StepEvent) => void;
@@ -64,7 +64,8 @@ function parseCalcInput(input: unknown): CalcItem[] | null {
 }
 
 function planSchema() {
-  const expertIds = team.agents.map((a) => a.id).filter((id) => id !== "orchestrator" && id !== "calculation-auditor");
+  // Public agents only (team.agents excludes technical agents): the orchestrator cannot plan a technical agent.
+  const expertIds = team.agents.filter((a) => a.audience === "public").map((a) => a.id).filter((id) => id !== "orchestrator" && id !== "calculation-auditor");
   return {
     type: "object",
     additionalProperties: false,
@@ -118,7 +119,7 @@ function resultsBlock(results: ExpertResult[], perExpert: number): string {
 
 function rosterBlock(): string {
   return team.agents
-    .filter((a) => a.id !== "orchestrator")
+    .filter((a) => a.audience === "public" && a.id !== "orchestrator")
     .map((a) => `- \`${a.id}\`: ${a.name}, ${a.title}. ${a.purpose} Knowledge folder: ${a.knowledge.map((k) => k.path).join(", ") || "(empty)"}`)
     .join("\n");
 }
@@ -197,20 +198,22 @@ async function callAgent(spec: CallSpec, emit: Emit): Promise<{ text: string; mo
   return { text: texts.join("\n\n").trim(), model: servedBy, usage };
 }
 
+/** Public steps only: a technical id fails exactly like a nonexistent one (spec §3a fix 5). */
 function requireAgent(id: string): Agent {
-  const agent = getAgent(id);
-  if (!agent) throw new StepError(`Unknown agent '${id}'.`);
+  const agent = getPublicAgent(id);
+  if (!agent) throw new StepError(`Unknown agent '${id}'`);
   return agent;
 }
 
-function sanitizePlan(raw: unknown): TeamPlan {
+/** Validates an orchestrator plan: public agents only, known attachments only (exported for tests). */
+export function sanitizePlan(raw: unknown): TeamPlan {
   const p = (raw ?? {}) as Partial<TeamPlan>;
   const docs = new Set(allDocs().map((d) => d.path));
   const seen = new Set<string>();
   const experts: PlanExpert[] = [];
   for (const e of Array.isArray(p.experts) ? p.experts : []) {
     if (!e || typeof e.agent !== "string" || seen.has(e.agent)) continue;
-    if (!getAgent(e.agent) || e.agent === "orchestrator" || e.agent === "calculation-auditor") continue;
+    if (!getPublicAgent(e.agent) || e.agent === "orchestrator" || e.agent === "calculation-auditor") continue;
     seen.add(e.agent);
     experts.push({
       agent: e.agent,
