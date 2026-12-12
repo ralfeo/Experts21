@@ -4,6 +4,8 @@
 // [HYPOTHETICAL] Every segment name, capacity, contract right, rate, supplier and price is invented for teaching.
 // The segments are loosely inspired by the corridors of public interstate pipelines, but they are NOT
 // those pipelines and their numbers are not those pipelines' tariffs, capacities or schedules.
+// othersScheduled on the mainline is set below full so a normal summer day reads normal/tight before any event
+// (Sprint 2). It does not affect firm feasibility, which depends only on the utility's rights and the pro-rata cut.
 import type { GasNetwork } from "./types.ts";
 
 export const NETWORK: GasNetwork = {
@@ -18,13 +20,13 @@ export const NETWORK: GasNetwork = {
   ],
   segments: [
     { id: "MAIN_W", name: "Gulf Coast Mainline: West", from: "REC_LA", to: "CS_PAN", bidirectional: false,
-      designCapacity: 900_000, operationalCapacity: 900_000, firmSubscribed: 900_000, othersScheduled: 780_000, firmRights: 120_000, rate: 0.15,
+      designCapacity: 900_000, operationalCapacity: 900_000, firmSubscribed: 900_000, othersScheduled: 690_000, firmRights: 120_000, rate: 0.15,
       status: "normal", via: [[-89.9, 30.4], [-88.3, 30.95]] },
     { id: "MAIN_E", name: "Gulf Coast Mainline: Panhandle", from: "CS_PAN", to: "CS_BIG", bidirectional: false,
-      designCapacity: 800_000, operationalCapacity: 800_000, firmSubscribed: 800_000, othersScheduled: 690_000, firmRights: 110_000, rate: 0.15,
+      designCapacity: 800_000, operationalCapacity: 800_000, firmSubscribed: 800_000, othersScheduled: 620_000, firmRights: 110_000, rate: 0.15,
       status: "normal", via: [[-85.2, 30.7]] },
     { id: "MAIN_S", name: "Gulf Coast Mainline: Peninsula Lateral", from: "CS_BIG", to: "PLANT_A", bidirectional: false,
-      designCapacity: 600_000, operationalCapacity: 600_000, firmSubscribed: 600_000, othersScheduled: 500_000, firmRights: 100_000, rate: 0.10,
+      designCapacity: 600_000, operationalCapacity: 600_000, firmSubscribed: 600_000, othersScheduled: 400_000, firmRights: 100_000, rate: 0.10,
       status: "normal", via: [[-82.9, 29.3]] },
     { id: "GULF_X", name: "Gulf Crossing (subsea)", from: "REC_MB", to: "PLANT_A", bidirectional: false,
       designCapacity: 1_000_000, operationalCapacity: 1_000_000, firmSubscribed: 1_000_000, othersScheduled: 900_000, firmRights: 35_000, rate: 0.30,

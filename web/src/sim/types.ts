@@ -20,6 +20,10 @@ export interface Segment {
   rate: number;
   status: SegmentStatus;
   constraintNote?: string;
+  /** "planned" = maintenance posted in advance; "unplanned" = critical notice during the day. */
+  constraintKind?: "planned" | "unplanned";
+  /** Journey step at which the restriction was posted. */
+  constraintStep?: number;
   rightsNote?: string;
   /** Intermediate map waypoints [lon, lat] for drawing. */
   via?: [number, number][];
@@ -29,7 +33,9 @@ export interface Route { id: string; name: string; from: string; to: string; leg
 export interface Offer { id: string; supplier: string; receiptNode: string; commodityPrice: number; available: number }
 export interface GasNetwork { nodes: GasNode[]; segments: Segment[]; routes: Route[]; offers: Offer[] }
 
-export interface Purchase { id: string; offerId: string; supplier: string; receiptNode: string; quantity: number; commodityPrice: number; purpose: "baseload" | "replacement" }
+export interface Purchase { id: string; offerId: string; supplier: string; receiptNode: string; quantity: number; commodityPrice: number; purpose: PurchasePurpose }
+/** baseload = planned day-ahead supply; replacement = replaces gas stranded by a cut; incremental = covers a higher requirement. */
+export type PurchasePurpose = "baseload" | "replacement" | "incremental";
 export type NominationStatus = "nominated" | "scheduled";
 export interface Nomination {
   id: string; purchaseId: string; routeId: string; cycle: NaesbCycle;
@@ -70,6 +76,43 @@ export interface SimState {
   dayClosed: boolean;
   log: LogEntry[];
   seq: number;
+  /** Every change to the day's requirement after the scenario was created (e.g. a weather update). */
+  requirementChanges: RequirementChange[];
+  /** One utilization snapshot per journey step reached (last logged action of the step wins). */
+  conditionHistory: ConditionSnapshot[];
+}
+export interface RequirementChange { step: number; from: number; to: number; reason: string }
+
+export type ConditionLabel = "normal" | "tight" | "constrained" | "outage";
+export interface SegmentCondition {
+  segmentId: string; name: string; status: SegmentStatus;
+  designCapacity: number; operationalCapacity: number;
+  othersScheduled: number;
+  /** The utility's confirmed (scheduled) quantity on the segment. */
+  utilityScheduled: number;
+  /** The utility's nominated quantity still awaiting pipeline confirmation. */
+  utilityPending: number;
+  /** othersScheduled + utilityScheduled. */
+  totalScheduled: number;
+  /** totalScheduled ÷ operationalCapacity, rounded to 4 decimals (0 when capacity is 0). */
+  utilization: number;
+  /** Additional MMBtu/d the utility could still nominate on this segment (firm or interruptible). */
+  availableToUtility: number;
+  condition: ConditionLabel;
+}
+export interface ConditionSnapshot { step: number; clock: string; utilization: Record<string, number>; condition: Record<string, ConditionLabel> }
+
+export type AlertSeverity = "info" | "watch" | "warning" | "critical";
+export type AlertSource = "pipeline notice" | "scheduling" | "finance" | "weather";
+export interface OperationalAlert {
+  /** Stable id (same state → same id), e.g. "notice:MAIN_S". */
+  id: string;
+  severity: AlertSeverity;
+  title: string; message: string;
+  segmentIds: string[]; routeIds: string[];
+  /** Journey step the alert refers to. */
+  step: number;
+  source: AlertSource;
 }
 
 export interface LegCheck { segment: string; ok: boolean; available: number; reason?: string; interruptible?: boolean }
