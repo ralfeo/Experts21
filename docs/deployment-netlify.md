@@ -1,6 +1,6 @@
 # Deploying the EnergyIQ Expert Chat to Netlify
 
-The EnergyIQ Expert Chat is a minimal React web application. It puts the existing EnergyIQ expert team (the 35 Claude Code subagents in `.claude/agents/`, their 31 skills and their knowledge folders) behind a browser chat. With it you can talk to any one expert, or use **Ask the Whole Team** to have Olivia, the orchestrator, coordinate the experts. The Anthropic API is called **only** from server-side Netlify Functions. The API key never reaches the browser.
+The EnergyIQ Expert Chat is a minimal React web application. It puts the existing EnergyIQ expert team (the 37 Claude Code subagents in `.claude/agents/`, their 31 skills and their knowledge folders; the chat serves the 21 public energy experts, and the 16 technical agents stay server-side for the admin-only Technical Development Studio) behind a browser chat. With it you can talk to any one expert, or use **Ask the Whole Team** to have Olivia, the orchestrator, coordinate the experts. The Anthropic API is called **only** from server-side Netlify Functions. The API key never reaches the browser.
 
 > Scope: this is the basic expert chat. The financial simulator, weather dashboard and advanced analytics are separate, later work.
 
@@ -11,10 +11,10 @@ The EnergyIQ Expert Chat is a minimal React web application. It puts the existin
 | Piece | Location | What it does |
 |---|---|---|
 | Team compiler | `scripts/build-team-data.mjs` | Runs on every build. It reads `.claude/agents/*.md` (frontmatter and body), `.claude/skills/*/SKILL.md`, `knowledge/<agent>/` and `docs/research/`, and bundles them into the functions. The repository files remain the single source of truth: edit an agent, skill or knowledge document, push, and the next deploy uses it. |
-| React app | `web/` (built to `dist/`) | EnergyIQ branding. A sidebar of all 35 agents with name, role and model, grouped by function and searchable. Chat with one expert. **Ask the Whole Team** shows the live progress of every expert, the auditor and the final answer. A profile drawer shows each agent's definition, preloaded skills and knowledge documents. |
+| React app | `web/` (built to `dist/`) | EnergyIQ branding. A sidebar of the 21 public energy experts with name, role and model, grouped by function and searchable. Chat with one expert. **Ask the Whole Team** shows the live progress of every expert, the auditor and the final answer. A profile drawer shows each agent's definition, preloaded skills and knowledge documents. |
 | Functions | `netlify/functions/` | `config` (`/api/config`), `agent` (`/api/agent`), `step-background` (a Background Function), `step-status` (`/api/step-status`) and `step-stream` (`/api/step-stream`). |
 | Shared server code | `netlify/lib/` | Prompt assembly, the Claude API calls (`engine.ts`), a safe `calculate` tool, password checks, request validation and job storage in Netlify Blobs. |
-| Config | `netlify.toml` | Build command, publish directory, functions directory, Node 22 and security headers. **It contains no secrets.** |
+| Config | `netlify.toml` | Build command, publish directory, functions directory, Node 22 and security headers (CSP, HSTS, COOP and the basic set). **It contains no secrets.** `scripts/write-headers.mjs` runs at the end of the build and adds `X-Robots-Tag: noindex, nofollow` to `dist/_headers` for every non-production context. |
 
 ### How each agent is used (not a generic chatbot)
 For every call, the server builds the agent's system prompt from:
@@ -85,11 +85,14 @@ Add these before the first deploy, or redeploy after adding them. The path is **
 | `TEAM_MAX_EXPERTS` | e.g. `6` | No | Cap on the experts per team run. Default `8`. Lower it to cut cost and time. |
 | `MODEL_OPUS`, `MODEL_SONNET`, `MODEL_HAIKU` | Claude model IDs | No | Override the model for a tier. |
 | `DISABLE_MODEL_FALLBACKS` | `true` | No | The app turns on the Claude API's **server-side refusal fallback** for Opus and Sonnet 5.5 calls by default (`fallbacks: "default"`). If a request is declined, the API retries it on a fallback model. Set this to `true` to turn that off. |
+| `STUDIO_ENABLED`, `STUDIO_COMMITS_ENABLED`, `STUDIO_ALLOWED_CONTEXTS`, `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`, `GITHUB_TOKEN`, `GITHUB_REPO`, `STUDIO_TARGET_BRANCH`, `STUDIO_DAILY_TOKEN_CAP`, `STUDIO_DAILY_CHAT_CAP`, `PUBLIC_DAILY_STEP_CAP` | see guide | Studio only | **Branch deploys only: never set for Production.** `STUDIO_ALLOW_MAIN` must stay unset. Values, generation commands and scoping steps: [`docs/digital-twin/netlify-branch-deploy-and-env.md`](digital-twin/netlify-branch-deploy-and-env.md) §4. Never name a variable `VITE_*`. |
+
+> **Branch-deploy testing, Studio variables, Deploy Previews off, the GitHub token, kill switches and promotion to production:** follow the owner guide [`docs/digital-twin/netlify-branch-deploy-and-env.md`](digital-twin/netlify-branch-deploy-and-env.md). Production changes only with the product owner's approval.
 
 ### Step 4: Deploy
 Click **Deploy**. The build log should show this line, followed by the Vite build and "Packaging Functions":
 ```
-EnergyIQ team data built: 35 agents, 31 skills, 37 knowledge docs, 2 research docs.
+EnergyIQ team data built: 21 public agents (+16 technical, server-side only), 31 skills, 65 knowledge docs, 10 research docs.
 ```
 In the Functions list you should see five functions: `agent`, `config`, `step-background`, `step-status` and `step-stream`.
 
@@ -132,3 +135,10 @@ npx netlify-cli dev
 - **Cost:** every message is a paid Claude API call. In the pre-build CLI tests, one expert answer cost about $0.50 and a full 12-expert team run about $3. The app uses prompt caching on each agent's system prompt to reduce repeat cost. Use `TEAM_MAX_EXPERTS` and the `EFFORT_*` settings to control spend, and set a spend limit in the Claude Console.
 - Guardrails still apply. The agents support human decision-making: modeled savings are not guaranteed, and nothing in the app executes trades, nominations or purchases. Do not enter confidential or proprietary utility data.
 - Background job records in Netlify Blobs (store `energyiq-jobs`) are deleted when the browser collects a finished result. Records from abandoned runs stay in the store and are harmless; clear them in **Blobs** in the Netlify UI if you want.
+
+## 5. Security headers and CSP
+- `netlify.toml` sets `Content-Security-Policy`, `Strict-Transport-Security`, `Cross-Origin-Opener-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy` for `/*`.
+- The CSP allows only `'self'` for scripts, connections, fonts and manifests. The map uses local GeoJSON and a same-origin MapLibre worker, so no tile, style or glyph host is listed. If a future change adds an external map or data host, add that host to `img-src` / `connect-src` and re-test; do not widen to `*`.
+- `style-src-attr 'unsafe-inline'` is allowed only for inline `style=""` attributes (they cannot run script); `style-src` stays `'self'`. `blob:` is kept in `worker-src` and `child-src` as a safety net.
+- Netlify header rules do **not** apply to Function responses. Function code sets its own headers (including `X-Robots-Tag` on `/api/*` for non-production).
+- Non-production builds (`CONTEXT` other than `production`) get `X-Robots-Tag: noindex, nofollow` via `scripts/write-headers.mjs`. Production does not.

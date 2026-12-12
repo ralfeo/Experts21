@@ -2,6 +2,8 @@
 # Secrets are NOT stored here. Set them in the Netlify UI (Site configuration > Environment variables):
 #   ANTHROPIC_API_KEY  (required)  Anthropic API key, used only by the server-side functions
 #   APP_PASSWORD       (optional)  if set, the app asks for this password
+# Studio variables (branch deploys only, never Production): see docs/digital-twin/netlify-branch-deploy-and-env.md
+# Non-production builds also write dist/_headers (X-Robots-Tag: noindex) via scripts/write-headers.mjs.
 # Optional tuning: EXECUTION_MODE (background|stream), EFFORT_CHAT / EFFORT_TEAM / EFFORT_SYNTHESIS
 # (low|medium|high|xhigh|max), TEAM_MAX_EXPERTS, MODEL_OPUS / MODEL_SONNET / MODEL_HAIKU,
 # DISABLE_MODEL_FALLBACKS. See docs/deployment-netlify.md.
@@ -31,3 +33,10 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    Strict-Transport-Security = "max-age=31536000"
+    Cross-Origin-Opener-Policy = "same-origin"
+    # CSP (security spec section 6). Map data is local GeoJSON and the MapLibre worker is a same-origin file, so no
+    # external hosts are listed. blob: in worker-src/child-src is a safety net for library-created workers.
+    # style-src-attr 'unsafe-inline' is only for inline style="" attributes; style-src stays strict ('self').
+    # Netlify headers do not apply to Function responses; functions set their own headers.
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'; upgrade-insecure-requests"

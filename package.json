@@ -6,7 +6,7 @@
   "description": "EnergyIQ expert chat: a minimal web front end for the EnergyIQ synthetic expert team (Netlify + Anthropic API).",
   "scripts": {
     "build:data": "node scripts/build-team-data.mjs",
-    "build": "npm run build:data && tsc --noEmit -p tsconfig.json && vite build",
+    "build": "npm run build:data && tsc --noEmit -p tsconfig.json && vite build && node scripts/write-headers.mjs",
     "dev": "npm run build:data && vite",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "npm run build:data && node --test --experimental-strip-types tests/*.test.mts"

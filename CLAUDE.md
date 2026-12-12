@@ -128,4 +128,4 @@ More examples: `docs/how-to-talk-to-your-experts.md`. Test procedures: `docs/tes
 - Verify financial calculations, run with Python, and state limitations.
 - Never commit API keys, credentials or other secrets.
 - Keep the structure consistent. When adding or changing agents or skills, update the roster, `docs/agent-brains.md` and this file (the meta-agent does this).
-- Commit and push completed work to `main` after each major step.
+- Commit and push completed work to the development branch (currently `claude/youthful-darwin-omz4l6`) after each major step. Nothing is merged to `main` (production) without the product owner's explicit approval (decision D-005 in `docs/digital-twin/decisions.md`).
