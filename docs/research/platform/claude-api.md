@@ -56,9 +56,9 @@ The three model IDs in use here are current and valid: `claude-opus-5-5`, `claud
 ## Worked example (illustrative, [HYPOTHETICAL] token counts)
 Assume a 20,000-token system prompt, sent 100 times within 5 minutes, on Sonnet 5.5 ($2 per MTok input). Base cost per call = 20,000 x $2 / 1,000,000 = $0.04.
 - Without cache: 100 x $0.04 = $4.00
-- With cache: 1 write at 1.25x + 99 reads at 0.1x = (1.25 + 99 x 0.1) x $0.04 = 11.15 x $0.04 = $0.446 (about $0.45)
-- Modeled difference: $3.55 (about 89%) under these assumptions only. Actual savings depend on hit rate and token counts.
-Hand-checked; not run in Python in this session. Route to calculation-auditor before quoting.
+- With cache: 1 write at 1.25x + 99 reads at 0.05x (the Sonnet 5.5 read rate) = (1.25 + 99 x 0.05) x $0.04 = 6.20 x $0.04 = $0.248 (about $0.25)
+- Modeled difference: $3.75 (about 94%) under these assumptions only. Actual savings depend on hit rate and token counts. (On a model with the default 0.1x read rate the cached cost would be $0.446.)
+Verified by calculation-auditor (Quinn) in Python on 2026-12-12; the earlier draft used the 0.1x default by mistake.
 
 ## Assumptions & Limitations
 - Prices are the docs' list prices on 2026-12-12; they change. Verify at https://platform.claude.com/docs/en/about-claude/pricing.

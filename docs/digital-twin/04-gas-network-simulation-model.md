@@ -103,3 +103,6 @@ This is a pure function of the state: there is no clock or randomness, and the s
 - No upstream/downstream confirmation step; delivered = scheduled; no burn variance or tolerances.
 - No fuel retention, pressure or hydraulics: this is a contractual/capacity model, not a hydraulic one.
 - Users can change requirement, prices, restricted capacity and alternative rights in the Assumptions tab.
+
+
+**Variance convention (verified by calculation-auditor, 2026-12-12).** Volume effect = (V1 − V0) × P0; price effect = V1 × (P1 − P0), where P1 is the actual average delivered price. The price effect therefore includes the interaction term ($2,500 in the demand-spike case). The alternative convention (price effect on baseline volume) gives $12,500 price / $72,500 volume; both reconcile to $85,000.
