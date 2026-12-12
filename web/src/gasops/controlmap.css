@@ -1,0 +1,14 @@
+/* WebGL control map (ControlMap.tsx). Uses the --gx-* tokens defined by gasops.css. */
+.cm-stage { position: relative; width: 100%; aspect-ratio: 900 / 620; min-height: 320px; border-radius: 10px; overflow: hidden; background: linear-gradient(180deg, #071a35, #082544); }
+.cm-stage.network { aspect-ratio: 900 / 380; min-height: 260px; }
+.cm-stage .cm-host { position: absolute; inset: 0; width: 100%; height: 100%; } /* beats .maplibregl-map { position: relative } */
+.cm-host .maplibregl-canvas { outline: none; }
+.cm-host .maplibregl-canvas:focus-visible { outline: 2px solid var(--gx-amber, #fbbf24); outline-offset: -2px; }
+.cm-seglist { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.cm-seglist button { font-size: 12px; color: var(--gx-text, #e6f0ff); }
+.cm-seglist small { color: var(--gx-muted, #93a9c9); }
+/* Visually hidden but focusable; becomes visible while any button inside has focus. */
+.cm-seglist.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.cm-seglist.sr:focus-within { position: static; width: auto; height: auto; margin: 8px 0 0; overflow: visible; clip-path: none; white-space: normal; }
+.cm .deck-tooltip { z-index: 10; }
+@media (max-width: 820px) { .cm-stage { aspect-ratio: 4 / 3; } .cm-stage.network { aspect-ratio: 16 / 9; } }
