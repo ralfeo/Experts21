@@ -8,18 +8,21 @@ The existing 20 agents are energy subject-matter experts (SMEs) plus the orchest
 - **Added 14 technical agents** (below), each a real Claude Code subagent in `.claude/agents/`, with skills and a `knowledge/<agent>/` folder.
 - **Enhanced:** `orchestrator` (new "Coordinating the technical team" protocol and team table) and `meta-agent` (maintains both teams).
 - **Added 5 skills:** `gas-network-simulation`, `gis-pipeline-visualization`, `web-app-engineering-standards`, `secure-delivery-and-change-control`, `product-requirements-traceability`.
-- Team size: **35 agents, 31 skills**.
+- Team size: **35 agents, 31 skills** at the December 2026 expansion.
+- **Sprint 2 (2026-12-12):** added 2 design agents for Guide B, Step 6 (p.10–12): `ui-designer-apple-liquid-glass` (Sable) and `ux-designer-apple-hig` (Wren). `ux-ui-designer` (Uma) stays as the accessibility lead. Team size: **37 agents (21 SMEs + 16 technical and design), 31 skills**.
 
 ## Team 1: Energy SMEs (interact with users)
 Primary characters: **Marcus** (natural-gas-trader) and **Gabriel** (gas-scheduler). Supporting: **Penelope** (pipeline-transportation-specialist, new), **Wes** (meteorologist), **Elena** (energy-market-analyst), **Fiona** (financial-analyst), **Raj** (commodity-risk-analyst), **Diane** (emt-director, trading director), with the rest of the existing team available.
 
-## Team 2: Technical development team
+## Team 2: Technical development team (16 agents)
 | Agent | Name | Title | Model | Tools |
 |---|---|---|---|---|
 | `product-manager` | Paige | Product Manager & Academic Deliverables Lead | opus | read-only |
 | `software-architect` | Arjun | Principal Software Architect | opus | read-only |
 | `creative-director` | Celeste | Creative Director (Brand, Motion & Avatars) | sonnet | read-only |
-| `ux-ui-designer` | Uma | UX/UI & Accessibility Designer | sonnet | read-only |
+| `ux-ui-designer` | Uma | UX/UI & Accessibility Designer (accessibility lead) | sonnet | read-only |
+| `ui-designer-apple-liquid-glass` | Sable | Apple-Style UI Designer (Liquid Glass) | sonnet | read-only |
+| `ux-designer-apple-hig` | Wren | Apple-Style UX Designer (Human Interface Guidelines) | sonnet | read-only |
 | `frontend-engineer` | Felix | Senior Frontend & PWA Engineer | sonnet | read/write |
 | `backend-engineer` | Bruno | Backend, API & Data Platform Engineer | sonnet | read/write |
 | `data-engineer` | Dmitri | Data Engineer (Public Energy & Weather Data) | sonnet | read/write |
@@ -41,8 +44,8 @@ Some areas are combined into one agent where the work is tightly coupled. This k
 | Product management | product-manager | orchestrator |
 | Software architecture | software-architect | – |
 | Creative direction | creative-director | – |
-| UI design | ux-ui-designer | creative-director |
-| UX design | ux-ui-designer | product-manager |
+| UI design | ui-designer-apple-liquid-glass | creative-director, ux-ui-designer (accessibility) |
+| UX design | ux-designer-apple-hig | ux-ui-designer (accessibility lead), product-manager |
 | Frontend development | frontend-engineer | – |
 | Backend development | backend-engineer | – |
 | GIS / geospatial | gis-engineer | data-engineer |
@@ -56,7 +59,7 @@ Some areas are combined into one agent where the work is tightly coupled. This k
 | Financial modeling | network-simulation-engineer (engine) | financial-analyst (SME) |
 | Database management | backend-engineer | data-engineer |
 | Authentication | security-engineer (design), backend-engineer (build) | – |
-| Mobile / PWA | frontend-engineer | ux-ui-designer |
+| Mobile / PWA | frontend-engineer | ux-designer-apple-hig (install UX) |
 | Cybersecurity | security-engineer | – |
 | QA / automated testing | qa-engineer | calculation-auditor |
 | DevOps / Netlify deployment | devops-engineer | – |

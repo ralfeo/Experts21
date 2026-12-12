@@ -689,4 +689,53 @@ Column numbers match the numbering in §2.
 - Verify every financial calculation (through `calculation-auditor`) and state limitations.
 
 ## 8. Digital twin expansion (December 2026): SME addition and technical development team
-For the Gas Operations Digital Twin the team grew to **35 agents**: one new SME, `pipeline-transportation-specialist` (Penelope), and a **14-member technical development team** coordinated by the orchestrator. Roster, model choices, the coverage map of the 24 requested capability areas and the skill matrix are in `docs/digital-twin/01-technical-agent-roster.md` and `docs/digital-twin/02-responsibilities-skills-knowledge.md`. New skills: `gas-network-simulation`, `gis-pipeline-visualization`, `web-app-engineering-standards`, `secure-delivery-and-change-control`, `product-requirements-traceability`.
+For the Gas Operations Digital Twin the team grew to **35 agents** (37 after Sprint 2; see §9): one new SME, `pipeline-transportation-specialist` (Penelope), and a **14-member technical development team** coordinated by the orchestrator. Roster, model choices, the coverage map of the 24 requested capability areas and the skill matrix are in `docs/digital-twin/01-technical-agent-roster.md` and `docs/digital-twin/02-responsibilities-skills-knowledge.md`. New skills: `gas-network-simulation`, `gis-pipeline-visualization`, `web-app-engineering-standards`, `secure-delivery-and-change-control`, `product-requirements-traceability`.
+
+## 9. Technical development team (16 agents) and skills (Sprint 2, 2026-12-12)
+The team now has **37 agents**: 21 energy SMEs (§2, plus `pipeline-transportation-specialist`) and 16 technical and design agents. Sprint 2 added two Apple-style designers for Guide B, Step 6 (p.10–12). The design group divides its work like this:
+- `creative-director` (Celeste): brand, mood, motion language, avatars and the IQ orb.
+- `ui-designer-apple-liquid-glass` (Sable): visual UI, glass materials, typography, spacing and design tokens (input: `docs/digital-twin/spec-visual-and-motion.md`).
+- `ux-designer-apple-hig` (Wren): flows, navigation, the How it works and Resources pages, mobile layouts and PWA install UX (input: `docs/digital-twin/spec-control-center-ux.md`).
+- `ux-ui-designer` (Uma): **accessibility lead**. Owns the WCAG 2.2 AA criteria, audits and sign-off, plus usability testing.
+
+Every technical agent preloads the `secure-delivery-and-change-control` skill. Only agents that build things have Write/Edit tools. Each agent's knowledge folder has `docs/` (official-source notes) and `examples/` (an example task), and its **Before you answer** section also points to `docs/research/platform/`.
+
+| # | Agent | Name | Title | Model | Tools | Skills (beyond the 3 universal skills) |
+|---|---|---|---|---|---|---|
+| T1 | `product-manager` | Paige | Product Manager & Academic Deliverables Lead | opus | read-only | `secure-delivery-and-change-control`, `product-requirements-traceability` |
+| T2 | `software-architect` | Arjun | Principal Software Architect | opus | read-only | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards`, `gas-network-simulation`, `gis-pipeline-visualization` |
+| T3 | `creative-director` | Celeste | Creative Director (Brand, Motion & Avatars) | sonnet | read-only | `secure-delivery-and-change-control`, `product-requirements-traceability`, `gis-pipeline-visualization`, `data-storytelling-visualization` |
+| T4 | `ux-ui-designer` | Uma | UX/UI & Accessibility Designer | sonnet | read-only | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards`, `gis-pipeline-visualization`, `data-storytelling-visualization` |
+| T5 | `ui-designer-apple-liquid-glass` | Sable | Apple-Style UI Designer (Liquid Glass) | sonnet | read-only | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards`, `gis-pipeline-visualization`, `data-storytelling-visualization` |
+| T6 | `ux-designer-apple-hig` | Wren | Apple-Style UX Designer (Human Interface Guidelines) | sonnet | read-only | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards`, `gis-pipeline-visualization`, `data-storytelling-visualization` |
+| T7 | `frontend-engineer` | Felix | Senior Frontend & PWA Engineer | sonnet | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards`, `gis-pipeline-visualization` |
+| T8 | `backend-engineer` | Bruno | Backend, API & Data Platform Engineer | sonnet | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards` |
+| T9 | `data-engineer` | Dmitri | Data Engineer (Public Energy & Weather Data) | sonnet | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `gas-network-simulation`, `source-research-retrieval` |
+| T10 | `gis-engineer` | Gia | GIS & Geospatial Visualization Engineer | sonnet | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `gis-pipeline-visualization`, `web-app-engineering-standards` |
+| T11 | `network-simulation-engineer` | Simon | Gas Network Simulation & Financial Modeling Engineer | opus | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `gas-network-simulation`, `calculation-verification`, `procurement-strategy-comparison`, `scenario-modeling` |
+| T12 | `visualization-engineer` | Vera | 3D Visualization, Motion & Avatar Engineer | sonnet | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `gis-pipeline-visualization`, `web-app-engineering-standards` |
+| T13 | `ai-integration-engineer` | Ada | AI Integration & Agent Console Engineer | opus | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `multi-agent-orchestration`, `web-app-engineering-standards`, `gas-network-simulation` |
+| T14 | `security-engineer` | Sasha | Cybersecurity, Identity & Access Engineer | opus | read-only | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards`, `regulatory-compliance-screen` |
+| T15 | `qa-engineer` | Tess | QA & Test Automation Engineer | sonnet | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards`, `calculation-verification`, `gas-network-simulation` |
+| T16 | `devops-engineer` | Devin | DevOps & Netlify Release Engineer | sonnet | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards` |
+
+### Technical agent × skill matrix
+Column numbers match the T-numbers above.
+
+| Skill | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T8 | T9 | T10 | T11 | T12 | T13 | T14 | T15 | T16 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `knowledge-base-review` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
+| `facts-vs-assumptions-citation` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
+| `executive-communication` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
+| `secure-delivery-and-change-control` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
+| `product-requirements-traceability` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
+| `web-app-engineering-standards` |  | ● |  | ● | ● | ● | ● | ● |  | ● |  | ● | ● | ● | ● | ● |
+| `gas-network-simulation` |  | ● |  |  |  |  |  |  | ● |  | ● |  | ● |  | ● |  |
+| `gis-pipeline-visualization` |  | ● | ● | ● | ● | ● | ● |  |  | ● |  | ● |  |  |  |  |
+| `data-storytelling-visualization` |  |  | ● | ● | ● | ● |  |  |  |  |  |  |  |  |  |  |
+| `source-research-retrieval` |  |  |  |  |  |  |  |  | ● |  |  |  |  |  |  |  |
+| `calculation-verification` |  |  |  |  |  |  |  |  |  |  | ● |  |  |  | ● |  |
+| `procurement-strategy-comparison` |  |  |  |  |  |  |  |  |  |  | ● |  |  |  |  |  |
+| `scenario-modeling` |  |  |  |  |  |  |  |  |  |  | ● |  |  |  |  |  |
+| `multi-agent-orchestration` |  |  |  |  |  |  |  |  |  |  |  |  | ● |  |  |  |
+| `regulatory-compliance-screen` |  |  |  |  |  |  |  |  |  |  |  |  |  | ● |  |  |

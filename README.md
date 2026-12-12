@@ -2,7 +2,7 @@
 
 EnergyIQ is an AI-powered energy procurement and risk management platform for electric utilities' Energy Marketing & Trading departments. This repository holds:
 
-- **The expert team:** 35 Claude Code subagents in `.claude/agents/` (21 energy experts plus a 14-member technical development team), 31 skills in `.claude/skills/`, per-agent knowledge folders in `knowledge/`, and shared research in `docs/research/`. See [`CLAUDE.md`](CLAUDE.md) and [`docs/how-to-talk-to-your-experts.md`](docs/how-to-talk-to-your-experts.md).
+- **The expert team:** 37 Claude Code subagents in `.claude/agents/` (21 energy experts plus a 16-member technical development team), 31 skills in `.claude/skills/`, per-agent knowledge folders in `knowledge/`, and shared research in `docs/research/`. See [`CLAUDE.md`](CLAUDE.md) and [`docs/how-to-talk-to-your-experts.md`](docs/how-to-talk-to-your-experts.md).
 - **The EnergyIQ Expert Chat:** a minimal React web app for Netlify. You can chat with any expert, or **Ask the Whole Team**, where the orchestrator coordinates the experts. It uses the agent definitions, skills and knowledge above through server-side Netlify Functions that call the Anthropic API.
 
 ## Quick start (web app)

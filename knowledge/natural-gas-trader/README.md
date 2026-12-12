@@ -30,7 +30,18 @@ This folder is the long-term memory of the **natural-gas-trader** agent. The age
 - Label statements [VERIFIED], [CONTEXT] or [HYPOTHETICAL].
 - When you add a file, add a line to the index below.
 
+## Folder layout
+| Path | What goes there |
+|---|---|
+| `README.md` | This guide and the index below |
+| `docs/` | Reference notes: official or public sources with URL and retrieval date, dated decisions and lessons learned |
+| `examples/` | Short example tasks with the expected output style (labeled [HYPOTHETICAL]) |
+
+The agent's **Before you answer** section requires it to read this README, `docs/` and `examples/` (plus `docs/research/`) before answering.
+
 ## Index
 | File | Status | Summary |
 |---|---|---|
 | [fictional-gas-procurement-test-report.md](fictional-gas-procurement-test-report.md) | FICTIONAL / FOR TESTING | Test case NG-TEST-001: 98°F, 500,000→625,000 MMBtu, $3.50→$4.55/MMBtu, fixed/spot/hybrid, pipeline constraint |
+| [docs/README.md](docs/README.md) | POINTER | `knowledge/natural-gas-trader/docs/` |
+| [examples/example-task.md](examples/example-task.md) | HYPOTHETICAL | Example: Fixed vs spot vs hybrid for the fictional procurement test |

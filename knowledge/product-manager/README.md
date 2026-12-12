@@ -21,3 +21,18 @@ This folder is the long-term memory of the **product-manager** agent. The agent'
 - Markdown (`.md`) with descriptive kebab-case names, e.g. `2026-12-map-library-evaluation.md`.
 - At the top of each document: **title, date, source(s), status** (`PUBLIC-VERIFIED`, `HYPOTHETICAL` or `FICTIONAL / FOR TESTING`).
 - Label statements [VERIFIED], [CONTEXT] or [HYPOTHETICAL].
+
+## Folder layout
+| Path | What goes there |
+|---|---|
+| `README.md` | This guide and the index below |
+| `docs/` | Reference notes: official or public sources with URL and retrieval date, dated decisions and lessons learned |
+| `examples/` | Short example tasks with the expected output style (labeled [HYPOTHETICAL]) |
+
+The agent's **Before you answer** section requires it to read this README, `docs/` and `examples/` (plus `docs/research/`) before answering.
+
+## Index
+| File | Status | Summary |
+|---|---|---|
+| [docs/github-protected-branches-approval-gate.md](docs/github-protected-branches-approval-gate.md) | PUBLIC-VERIFIED | Protected branches as the owner-approval gate |
+| [examples/example-task.md](examples/example-task.md) | HYPOTHETICAL | Example: Trace a requirement to evidence |

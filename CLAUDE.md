@@ -1,7 +1,7 @@
 # CLAUDE.md: EnergyIQ Synthetic Expert Team
 
 ## Project
-**EnergyIQ** is an AI-powered energy procurement and risk management platform for **electric utilities**, and in particular their Energy Marketing & Trading (EM&T) departments. This repository holds the platform's foundation: a team of **21 synthetic energy professionals** plus a **14-member technical development team**, built as Claude Code project subagents, together with the skills, knowledge folders, research and tests that support them, plus the **EnergyIQ Expert Chat**: a minimal React + Netlify web app that serves these same agents (see `docs/deployment-netlify.md`). A **Gas Operations Digital Twin prototype** (deterministic gas network simulation, animated pipeline map, trading and scheduling desks) is on the development branch awaiting the product owner's approval; see `docs/digital-twin/`. The weather dashboard and advanced analytics are **not** built yet.
+**EnergyIQ** is an AI-powered energy procurement and risk management platform for **electric utilities**, and in particular their Energy Marketing & Trading (EM&T) departments. This repository holds the platform's foundation: a team of **21 synthetic energy professionals** plus a **16-member technical development team** (37 agents), built as Claude Code project subagents, together with the skills, knowledge folders, research and tests that support them, plus the **EnergyIQ Expert Chat**: a minimal React + Netlify web app that serves these same agents (see `docs/deployment-netlify.md`). A **Gas Operations Digital Twin prototype** (deterministic gas network simulation, animated pipeline map, trading and scheduling desks) is on the development branch awaiting the product owner's approval; see `docs/digital-twin/`. The weather dashboard and advanced analytics are **not** built yet.
 
 **Customers:** electric utilities (investor-owned, municipal, cooperative). **Users:** energy traders, gas schedulers, procurement specialists, financial analysts, risk managers and business leaders.
 
@@ -15,16 +15,16 @@ The team combines specialist expertise, weather intelligence, financial modeling
 
 ## Repository layout
 ```
-.claude/agents/        35 subagents: 21 energy experts (incl. orchestrator and meta-agent) + 14 technical agents
+.claude/agents/        37 subagents: 21 energy experts (incl. orchestrator and meta-agent) + 16 technical and design agents
 .claude/skills/        31 skills, each in <skill>/SKILL.md (shared and specialized)
-knowledge/<agent>/     Per-agent knowledge base, each with a README
+knowledge/<agent>/     Per-agent knowledge base: README, docs/ (reference notes) and examples/ (example tasks)
 docs/research/         Shared industry research and research index (README.md)
 docs/expert-roster.md  Roster, responsibilities, skill matrix
 docs/agent-brains.md   Personalities, identities, model selections and reasoning
 docs/how-to-talk-to-your-experts.md  Scenarios and prompt examples
 docs/testing/          Agent and web-app test plans and results
 docs/deployment-netlify.md  How to deploy the expert chat web app
-docs/digital-twin/      Gas Operations Digital Twin: plan, architecture, simulation model, checklists (awaiting approval)
+docs/digital-twin/      Gas Operations Digital Twin: plan, architecture, simulation model, checklists, decisions.md (awaiting approval)
 web/src/sim/           Deterministic gas network simulation engine (tested in tests/sim.test.mts)
 web/src/gasops/        Gas Operations prototype UI (#/gas-ops): map, flow animation, desks, timeline
 web/                   React front end (Vite); builds to dist/
@@ -68,7 +68,9 @@ Added for the **Gas Operations Digital Twin** (see `docs/digital-twin/`). These 
 | `product-manager` | Paige | Product Manager & Academic Deliverables Lead | opus | Owns the product roadmap, user stories, requirements traceability and the academic deliverables checklist. |
 | `software-architect` | Arjun | Principal Software Architect | opus | Owns the system architecture, technology choices and design reviews across the app, simulation, map and AI layers. |
 | `creative-director` | Celeste | Creative Director (Brand, Motion & Avatars) | sonnet | Sets the visual identity, motion language and avatar direction so the experience is immersive but honest. |
-| `ux-ui-designer` | Uma | UX/UI & Accessibility Designer | sonnet | Designs task flows, screens and interactions for the desks, map and timeline, with accessibility built in. |
+| `ux-ui-designer` | Uma | UX/UI & Accessibility Designer | sonnet | Leads accessibility for the design group (WCAG 2.2 AA criteria, audits, sign-off and usability testing) and designs desk, map and timeline interactions. |
+| `ui-designer-apple-liquid-glass` | Sable | Apple-Style UI Designer (Liquid Glass) | sonnet | Owns the visual UI: glass materials, typography, spacing and the design-token system. |
+| `ux-designer-apple-hig` | Wren | Apple-Style UX Designer (Human Interface Guidelines) | sonnet | Owns flows, navigation, the How it works and Resources pages, mobile layouts and PWA install UX. |
 | `frontend-engineer` | Felix | Senior Frontend & PWA Engineer | sonnet | Builds the React front end: desks, timeline, navigation, IQ companion and mobile/PWA behavior on one shared state. |
 | `backend-engineer` | Bruno | Backend, API & Data Platform Engineer | sonnet | Builds server functions, APIs, persistence and authentication plumbing, keeping credentials server-side. |
 | `data-engineer` | Dmitri | Data Engineer (Public Energy & Weather Data) | sonnet | Designs the data model and brings in approved public data with provenance, keeping it separate from hypothetical data. |
@@ -83,7 +85,12 @@ Added for the **Gas Operations Digital Twin** (see `docs/digital-twin/`). These 
 The skill-to-agent matrix is in `docs/expert-roster.md` §4–5 (and §8 for the technical team).
 
 ## Knowledge folders
-Every agent has `knowledge/<agent-name>/` with a README that explains what belongs there. Agents **always** review their folder (and `docs/research/`) before answering, and they list the documents they used. To teach an agent something, drop a Markdown or text file into its folder (public or fictional and clearly labeled; never confidential data). See `docs/agent-brains.md` for personalities and model choices.
+Every agent has `knowledge/<agent-name>/` with a README that explains what belongs there, a `docs/` folder for reference notes and an `examples/` folder with example tasks. Each agent file has a **Before you answer** section: agents **always** review their folder (README, `docs/`, `examples/`) and `docs/research/` (technical agents also `docs/research/platform/`) before answering, and they list the documents they used. To teach an agent something, drop a Markdown or text file into its folder (public or fictional and clearly labeled; never confidential data). See `docs/agent-brains.md` for personalities and model choices.
+
+## How the team works
+- The orchestrator runs independent experts in **parallel waves** and dependent experts in sequence.
+- Hand-offs between experts go **through the orchestrator**; an agent that needs work outside its own files says so in its report, and the orchestrator routes it.
+- Decisions are recorded in `docs/digital-twin/decisions.md`.
 
 ## Collaboration protocol
 1. **The orchestrator is the front door** for multi-part questions. It triages the question, chooses the minimum set of experts, delegates with self-contained briefs, reconciles inputs, resolves conflicts (compliance > reliability > risk limits > cost > flexibility, by default) and returns one consolidated response.

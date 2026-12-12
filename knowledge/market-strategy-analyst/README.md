@@ -30,7 +30,17 @@ This folder is the long-term memory of the **market-strategy-analyst** agent. Th
 - Label statements [VERIFIED], [CONTEXT] or [HYPOTHETICAL].
 - When you add a file, add a line to the index below.
 
+## Folder layout
+| Path | What goes there |
+|---|---|
+| `README.md` | This guide and the index below |
+| `docs/` | Reference notes: official or public sources with URL and retrieval date, dated decisions and lessons learned |
+| `examples/` | Short example tasks with the expected output style (labeled [HYPOTHETICAL]) |
+
+The agent's **Before you answer** section requires it to read this README, `docs/` and `examples/` (plus `docs/research/`) before answering.
+
 ## Index
 | File | Status | Summary |
 |---|---|---|
-| _(none yet)_ | | |
+| [docs/README.md](docs/README.md) | POINTER | `knowledge/market-strategy-analyst/docs/` |
+| [examples/example-task.md](examples/example-task.md) | HYPOTHETICAL | Example: Who feels the heat-wave pain most? |
