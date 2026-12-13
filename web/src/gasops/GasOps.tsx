@@ -32,12 +32,14 @@ export default function GasOps() {
   useEffect(() => { savePrefs(prefs); }, [prefs]);
 
   const [assumptions, setAssumptions] = useState<Assumptions>(DEFAULT_A);
-  const [scenarioId, setScenarioId] = useState(SCENARIOS[0].id);
+  // Deep link from the Power Challenge: #/gas-ops?scenario=pipeline-constraint&autoplay=1 selects that scenario (and starts the guided play).
+  const link = useMemo(() => { const q = new URLSearchParams(location.hash.split("?")[1] ?? ""); const sc = q.get("scenario"); return { scenario: SCENARIOS.find((x) => x.id === sc)?.id, autoplay: q.get("autoplay") === "1" }; }, []);
+  const [scenarioId, setScenarioId] = useState(link.scenario ?? SCENARIOS[0].id);
   const scenarioDef = useMemo(() => scenarioById(scenarioId), [scenarioId]);
   const scenario = scenarioDef.actions;
   const [sim, setSim] = useState<SimState>(() => createScenario(DEFAULT_A));
   const [cursor, setCursor] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(link.autoplay && !!link.scenario);
   const [pausedByCritical, setPausedByCritical] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [inspector, setInspector] = useState(false);

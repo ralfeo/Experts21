@@ -356,7 +356,7 @@ export function Landing() {
       <footer className="ln-foot">
         <p><strong>HYPOTHETICAL.</strong> The simulation, pipelines, capacities, rights and prices shown are hypothetical and for demonstration; no real trades, nominations or purchases occur.
           Animated particles illustrate scheduled flow, not tracked molecules. Animation speed is not physical transit time.</p>
-        <nav aria-label="Footer"><a href="#/resources">Resources</a><a href="#/how-it-works">How it works</a><a href="#/chat">Expert chat</a><a href="#/workforce">AI Workforce</a></nav>
+        <nav aria-label="Footer"><a href="#/resources">Resources</a><a href="#/how-it-works">How it works</a><a href="#/chat">Expert chat</a><a href="#/workforce">AI Workforce</a><a href="#/challenge">Replay the Power Challenge</a></nav>
       </footer>
     </div>
   );

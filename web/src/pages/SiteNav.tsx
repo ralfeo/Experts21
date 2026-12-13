@@ -1,6 +1,6 @@
 // Shared top navigation: brand plus the five destinations, in the same glass style on every page except the landing
 // hero (styled by the landing page itself) and the control center (its command bar carries the same links).
-export type RouteId = "landing" | "chat" | "gas-ops" | "workforce" | "studio" | "how-it-works" | "resources";
+export type RouteId = "landing" | "chat" | "gas-ops" | "workforce" | "studio" | "how-it-works" | "resources" | "challenge";
 
 export const ROUTES: { id: RouteId; hash: string; label: string; title: string }[] = [
   { id: "landing", hash: "#/", label: "Home", title: "Home" },
@@ -10,6 +10,7 @@ export const ROUTES: { id: RouteId; hash: string; label: string; title: string }
   { id: "studio", hash: "#/studio", label: "Studio", title: "Technical Development Studio" },
   { id: "how-it-works", hash: "#/how-it-works", label: "How it works", title: "How it works" },
   { id: "resources", hash: "#/resources", label: "Resources", title: "Resources" },
+  { id: "challenge", hash: "#/challenge", label: "Power Challenge", title: "Power Challenge" }, // full-screen experience, not in the nav bar
 ];
 
 export function routeFromHash(hash: string): RouteId {
@@ -23,7 +24,7 @@ export default function SiteNav({ current }: { current: RouteId }) {
       <a className="site-brand" href="#/" aria-label="EnergyIQ home"><span className="site-word">Energy<b>IQ</b></span></a>
       <nav aria-label="Main">
         <ul>
-          {ROUTES.filter((r) => r.id !== "landing").map((r) => (
+          {ROUTES.filter((r) => r.id !== "landing" && r.id !== "challenge").map((r) => (
             <li key={r.id}><a href={r.hash} aria-current={current === r.id ? "page" : undefined}>{r.label}</a></li>
           ))}
         </ul>

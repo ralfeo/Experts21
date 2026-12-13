@@ -1,9 +1,11 @@
-import { StrictMode, Suspense, lazy, useEffect, useRef, useState } from "react";
+import { StrictMode, Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import SiteNav, { ROUTES, type RouteId, routeFromHash } from "./pages/SiteNav";
 import { PageTransition } from "./ui/PageTransition";
 import IosInstallHint from "./ui/IosInstallHint";
+import { readIntro, writeIntro } from "./pages/challenge/memory";
+import type { IntroMark } from "./pages/challenge/memory";
 import "./styles.css";
 import "./pages/pages.css";
 
@@ -15,9 +17,12 @@ const Studio = lazy(() => import("./studio/Studio"));
 const HowItWorks = lazy(() => import("./pages/HowItWorks"));
 const Resources = lazy(() => import("./pages/Resources"));
 const Workforce = lazy(() => import("./pages/Workforce"));
+// The Power Challenge (cinematic intro plus four scenes) is its own small lazy chunk.
+const Challenge = lazy(() => import("./pages/Challenge"));
 
-function Page({ id }: { id: RouteId }) {
+function Page({ id, onExit }: { id: RouteId; onExit: (m: IntroMark, hash: string) => void }) {
   switch (id) {
+    case "challenge": return <Challenge onExit={onExit} />;
     case "landing": return <Landing />;
     case "chat": return <App />;
     case "gas-ops": return <GasOps />;
@@ -32,8 +37,15 @@ function Root() {
   const [r, setR] = useState<RouteId>(() => routeFromHash(location.hash));
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
+  // First-time visitors who open "#/" (or nothing) see the Power Challenge opening; returning visitors get the landing page.
+  const [intro, setIntro] = useState(() => readIntro() === null);
+  const onExit = useCallback((mark: IntroMark, hash: string) => {
+    writeIntro(mark); setIntro(false);
+    if (location.hash === hash || (hash === "#/" && (location.hash === "" || location.hash === "#"))) setR(routeFromHash(hash));
+    else location.hash = hash;
+  }, []);
   useEffect(() => {
-    const f = () => setR(routeFromHash(location.hash));
+    const f = () => { setR(routeFromHash(location.hash)); setIntro(readIntro() === null); };
     addEventListener("hashchange", f);
     return () => removeEventListener("hashchange", f);
   }, []);
@@ -45,10 +57,11 @@ function Root() {
     main.current?.scrollTo({ top: 0 });
   }, [r]);
 
-  const hero = r === "landing"; // the landing hero is styled by the landing page itself
+  const showChallenge = r === "challenge" || (r === "landing" && intro);
+  const hero = r === "landing" || r === "challenge"; // the landing hero is styled by the landing page itself
   const own = r === "gas-ops"; // the control center's command bar carries the same links
   const fallback = <div className="gx-loading" role="status">Loading…</div>;
-  const content = <PageTransition routeKey={r}><Suspense fallback={fallback}><Page id={r} /></Suspense></PageTransition>;
+  const content = <PageTransition routeKey={showChallenge ? "challenge" : r}><Suspense fallback={fallback}><Page id={showChallenge ? "challenge" : r} onExit={onExit} /></Suspense></PageTransition>;
   if (hero || own) return <div className="site-shell">{<main ref={main} id="site-main" tabIndex={-1} className="site-main fill">{content}</main>}<IosInstallHint /></div>;
   return (
     <div className="site-shell">

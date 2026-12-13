@@ -12,6 +12,7 @@ const check = (ok, m) => { console.log((ok ? "PASS: " : "FAIL: ") + m); if (!ok)
   const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    await ctx.addInitScript(() => { try { localStorage.setItem("eiq.intro.v1", "done"); } catch { /* ignore */ } }); // returning visitor: "#/" is the landing page, not the Power Challenge opening
     for (const [name, hash] of routes) {
       const page = await ctx.newPage();
       const errs = [];
@@ -40,6 +41,7 @@ const check = (ok, m) => { console.log((ok ? "PASS: " : "FAIL: ") + m); if (!ok)
 
   // Guided play to the end and a segment click, at 1440 px.
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  await ctx.addInitScript(() => { try { localStorage.setItem("eiq.intro.v1", "done"); } catch { /* ignore */ } });
   const page = await ctx.newPage();
   const errs = [];
   page.on("pageerror", (e) => errs.push("pageerror: " + e.message));

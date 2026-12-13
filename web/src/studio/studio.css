@@ -15,9 +15,9 @@
 .st-app a { color: var(--st-teal); }
 .st-app :focus-visible { outline: 2px solid var(--st-focus); outline-offset: 2px; }
 .st-app code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; overflow-wrap: anywhere; }
-.st-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; background: rgba(6, 20, 42, .7); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--st-line); position: sticky; top: 0; z-index: 2; }
-.st-brand { font-size: 16px; }
-.st-header-links { display: flex; gap: 12px; align-items: center; }
+.st-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; background: rgba(6, 20, 42, .7); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--st-line); position: relative; z-index: 1; flex-wrap: wrap; }
+.st-brand { font-size: 16px; flex: 1 1 auto; min-width: 0; }
+.st-header-links { display: flex; gap: 12px; align-items: center; flex: 0 0 auto; white-space: nowrap; }
 .st-banner { margin: 0; padding: 8px 20px; background: #3a2a06; color: #ffe2a8; border-bottom: 1px solid var(--st-amber); font-weight: 600; font-size: 14px; }
 .st-main { max-width: 1280px; margin: 0 auto; padding: 20px; }
 .st-card { background: var(--st-panel); border: 1px solid var(--st-line); border-radius: var(--gx-r-panel, 16px); padding: 24px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
@@ -51,7 +51,7 @@
 .st-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
 
 .st-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--st-line); margin-bottom: 16px; overflow-x: auto; }
-.st-tab { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--st-muted); padding: 10px 14px; font: inherit; cursor: pointer; min-height: 44px; }
+.st-tab { flex: none; white-space: nowrap; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--st-muted); padding: 10px 14px; font: inherit; cursor: pointer; min-height: 44px; }
 .st-tab.is-active { color: var(--st-ink); border-bottom-color: var(--st-teal); font-weight: 600; }
 
 .st-chat, .st-proposals { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
