@@ -82,6 +82,7 @@ export default function Challenge({ onExit }: ChallengeProps) {
             <button type="button" className="ch-btn primary" onClick={() => setStep(1)}>Begin the Challenge</button>
             <button type="button" className="ch-btn ghost" onClick={() => leave("skipped", "#/")}>Skip Introduction — Explore EnergyIQ</button>
           </div>
+          <p className="ch-fine ch-in" style={{ "--i": 4 } as React.CSSProperties}>Hypothetical scenario for learning.</p>
         </section>
       )}
 
@@ -134,7 +135,7 @@ export default function Challenge({ onExit }: ChallengeProps) {
           <p className="ch-lede ch-in" style={{ "--i": 3 } as React.CSSProperties}>You've just experienced some of the decisions energy professionals face every day. Now discover how technology and an AI workforce can help navigate those decisions.</p>
           <div className="ch-actions ch-in" style={{ "--i": 4 } as React.CSSProperties}>
             <button type="button" className="ch-btn primary" onClick={() => leave("done", "#/", true)}>Enter EnergyIQ</button>
-            <button type="button" className="ch-btn" onClick={() => leave("done", OPS_HASH)}>Explore this disruption in the Operations Center</button>
+            <button type="button" className="ch-btn ghost" onClick={() => leave("done", OPS_HASH)}>See this disruption in the Operations Center</button>
             <button type="button" className="ch-btn ghost" onClick={replay}>Replay</button>
           </div>
           <p className="ch-fine ch-in" style={{ "--i": 5 } as React.CSSProperties}>Hypothetical scenario for learning. Modeled figures, not a guarantee of any outcome.</p>

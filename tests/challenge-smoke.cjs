@@ -10,9 +10,9 @@ const KEY = "eiq.intro.v1";
 let fails = 0;
 const check = (ok, m) => { console.log((ok ? "PASS: " : "FAIL: ") + m); if (!ok) fails++; };
 
-const BEST = [/Demand rises sharply/, /Through a network/, /Buy 35,000/, /Pay the premium/];
+const BEST = [/Demand rises sharply/, /Through interstate/, /Buy 35,000/, /Pay the extra cost/];
 const PARTIAL = [/Demand rises, but solar/, /Trucks or tankers/, /Cut electricity/, /Buy only part/];
-const WRONG = [/Not much changes/, /It is stored/, /Buy the cheapest/, /Hold the budget/];
+const WRONG = [/Not much changes/, /It is stored/, /Buy the cheapest/, /Switch to the cheapest/];
 
 async function newCtx(browser, w, h, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, ...opts });
@@ -98,7 +98,7 @@ async function play(page, pats, tag, w, shots) {
     await page.goto(base + "/#/challenge"); await page.waitForSelector(".ch-open h1");
     let r = await play(page, BEST, "best", w, true);
     check(r.score === "100", `${w}px: all best answers score 100 (got ${r.score})`);
-    check(r.rating === "Grid Guardian", `${w}px: 100 rates Grid Guardian (got ${r.rating})`);
+    check(r.rating === "Strong Operator", `${w}px: 100 rates Strong Operator (got ${r.rating})`);
     check(await key(page) === "done", `${w}px: finishing sets ${KEY}=done`);
     check(/You've just experienced some of the decisions energy professionals face every day/.test(await page.locator(".ch-finish").innerText()), `${w}px: closing text shown`);
     check(ctx.reqs.length === 0, `${w}px: no /api or /.netlify requests during the challenge${ctx.reqs.length ? " -> " + ctx.reqs.join(",") : ""}`);
@@ -121,7 +121,7 @@ async function play(page, pats, tag, w, shots) {
     // Operations Center link
     await page.goto(base + "/#/challenge"); await page.waitForSelector(".ch-open h1");
     await play(page, BEST, "ops", w, false);
-    await page.getByRole("button", { name: "Explore this disruption in the Operations Center" }).click();
+    await page.getByRole("button", { name: "See this disruption in the Operations Center" }).click();
     await page.waitForSelector(".gx", { timeout: 8000 });
     await page.waitForTimeout(1500);
     const hash = await page.evaluate(() => location.hash);

@@ -15,6 +15,6 @@ test("challenge scoring: one best, one partial, one wrong per scene; max 100", (
   assert.equal(SCENES.length, 4);
   for (const s of SCENES) assert.deepEqual(s.answers.map((a) => a.kind).sort(), ["best", "partial", "wrong"]);
   assert.equal(SCENES.length * POINTS.best, 100);
-  assert.equal(ratingFor(100), "Grid Guardian"); assert.equal(ratingFor(85), "Grid Guardian"); assert.equal(ratingFor(70), "Rising Operator");
+  assert.equal(ratingFor(100), "Strong Operator"); assert.equal(ratingFor(85), "Strong Operator"); assert.equal(ratingFor(70), "Rising Operator");
   assert.equal(ratingFor(50), "Rising Operator"); assert.equal(ratingFor(40), "Every expert started here"); assert.equal(ratingFor(0), "Every expert started here");
 });

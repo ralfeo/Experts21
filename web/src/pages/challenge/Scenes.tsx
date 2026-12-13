@@ -111,12 +111,13 @@ export function SceneFuel({ picked }: SceneProps) {
 /* ---------- Q3: disruption ---------- */
 export function SceneDisruption({ picked }: SceneProps) {
   const f = useMemo(challengeFigures, []);
+  const narrow = typeof matchMedia === "function" && matchMedia("(max-width: 640px)").matches;
   const squeezed = useAfter(1100);
   const best = picked === "best", wrong = picked === "wrong", partial = picked === "partial";
   const main = "M70 140 H340";
   return (
     <div className={`ch-scene disrupt${squeezed ? " pinch" : ""}${best ? " reroute" : ""}${wrong ? " strand" : ""}${partial ? " cutback" : ""}`}>
-      <svg viewBox="0 0 480 300" role="img" aria-label="A gas pipeline narrows and turns amber at a constraint; on the best answer a green alternative route draws on and flow resumes to the power plant">
+      <svg viewBox={narrow ? "0 0 480 265" : "0 0 480 300"} role="img" aria-label="A gas pipeline narrows and turns amber at a constraint; on the best answer a green alternative route draws on and flow resumes to the power plant">
         <rect width="480" height="300" rx="16" fill="#0a1f3e" />
         <rect y="250" width="480" height="50" fill="#07142a" />
         <g transform="translate(24 108)">{[0, 20, 40].map((x, i) => <g key={x} transform={`translate(${x} ${i % 2 ? 6 : 12})`}><path d="M0 24 L6 0 L12 24Z" fill="none" stroke="#7dd3fc" strokeWidth="2" /></g>)}</g>
