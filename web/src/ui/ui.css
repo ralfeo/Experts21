@@ -1,0 +1,8 @@
+/* Shared UI motion primitives: PageTransition and AnimatedNumber. Tokens come from gasops/motion.css (--gx-*). */
+@keyframes ui-page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.ui-page { animation: ui-page-in 320ms var(--gx-ease-enter, cubic-bezier(.2, .7, .2, 1)) both; min-height: 100%; }
+.ui-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-page { animation: ui-page-fade 150ms linear both; transform: none; }
+  @keyframes ui-page-fade { from { opacity: 0; } to { opacity: 1; } }
+}
