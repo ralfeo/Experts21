@@ -308,17 +308,17 @@ export function Landing() {
         <HeroCanvas reduced={reduced} onPhase={setPhase} />
         <div className="ln-vignette" aria-hidden="true" />
         <div className="ln-hero-inner">
-          <p className="ln-over ln-in" style={{ "--i": 0 } as CSSProperties}>EnergyIQ for utility energy marketing and trading</p>
+          <p className="ln-over ln-in" style={{ "--i": 0 } as CSSProperties}>ENERGYIQ | INTELLIGENT ENERGY OPERATIONS</p>
           <h1 className="ln-h1 ln-in" style={{ "--i": 1 } as CSSProperties}>From Purchase<br />to <em>Power.</em></h1>
-          <p className="ln-sub ln-in" style={{ "--i": 2 } as CSSProperties}>A living model of your gas supply chain. See scheduled flow, watch a constraint land, and review the reroute with an expert team that shows its math.</p>
+          <p className="ln-sub ln-in" style={{ "--i": 2 } as CSSProperties}>Experience the complexity of natural gas trading and scheduling. Visualize pipeline flows, navigate supply disruptions, and make informed decisions with an intelligent team of AI-powered energy experts.</p>
           <div className="ln-cta ln-in" style={{ "--i": 3 } as CSSProperties}>
-            <a className="ln-btn primary" href="#/gas-ops">Enter the Operations Center<span aria-hidden="true" style={{ marginLeft: 8 }}>&rarr;</span></a>
-            <a className="ln-btn" href="#/chat">Meet the experts</a>
+            <a className="ln-btn primary" href="#/gas-ops">Launch Operations Center<span aria-hidden="true" style={{ marginLeft: 8 }}>&rarr;</span></a>
+            <a className="ln-btn" href="#/chat">Meet the AI Workforce</a>
             <a className="ln-btn ghost" href="#/how-it-works">How it works</a>
           </div>
           <div className="ln-glass ln-in" style={{ "--i": 4 } as CSSProperties}>
             <span className="ln-dot" data-phase={phase} aria-hidden="true" />
-            <span className="ln-glass-t">{reduced ? "Still frame of the hypothetical network" : ph.text}</span>
+            <span className="ln-glass-t">Interactive Natural Gas Operations Simulation</span>
           </div>
         </div>
         <div className="ln-orb"><IQOrb state={reduced ? "idle" : ph.orb} size={64} label="IQ companion (decorative)" /></div>
@@ -347,8 +347,8 @@ export function Landing() {
           <p className="ln-lead">Illustrative AI experts, not real people. Hover to get their attention.</p>
           <div className="ln-members">{TEAM.map(k => <TeamMember key={k} k={k} />)}</div>
           <div className="ln-cta center">
-            <a className="ln-btn primary" href="#/gas-ops">Enter the Operations Center<span aria-hidden="true" style={{ marginLeft: 8 }}>&rarr;</span></a>
-            <a className="ln-btn" href="#/chat">Meet the experts</a>
+            <a className="ln-btn primary" href="#/gas-ops">Launch Operations Center<span aria-hidden="true" style={{ marginLeft: 8 }}>&rarr;</span></a>
+            <a className="ln-btn" href="#/chat">Meet the AI Workforce</a>
           </div>
         </section>
       </main>
