@@ -326,6 +326,7 @@ export default function GasOps() {
     <>
       <a className="gx-link" href="#/">Home</a>
       <a className="gx-link" href="#/chat">Expert Chat</a>
+      <a className="gx-link" href="#/workforce">AI Workforce</a>
       <a className="gx-link" href="#/studio">Studio</a>
       <a className="gx-link" href="#/how-it-works">How it works</a>
       <a className="gx-link" href="#/resources">Resources</a>

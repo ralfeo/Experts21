@@ -1,0 +1,24 @@
+/* AI Workforce page: glass cards in the shared site tokens. */
+.pg.wf { max-width: 1160px; }
+.wf-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.wf-card { --wf-c: #22d3ee; display: flex; flex-direction: column; gap: 8px; padding: 14px; background: var(--gx-glass, rgba(18, 44, 82, .55)); border: 1px solid var(--gx-line); border-radius: 12px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 8px 24px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .07); transition: transform .2s, border-color .2s; }
+.wf-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--wf-c) 60%, transparent); }
+.wf-head { display: flex; align-items: center; gap: 10px; }
+.wf-head > div { flex: 1; min-width: 0; }
+.wf-head h3 { margin: 0; font-size: 16px; }
+.wf-title { margin: 0; font-size: 12.5px; color: var(--gx-muted); }
+.wf-mono { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; border: 2px solid var(--wf-c); background: #0b2447; color: #e6f0ff; font-weight: 700; font-size: 15px; box-shadow: 0 0 0 3px rgba(6, 20, 42, .9), 0 0 10px color-mix(in srgb, var(--wf-c) 45%, transparent); }
+.wf-badge { flex: none; align-self: flex-start; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--gx-line); color: #7dd3fc; }
+.wf-purpose, .wf-contrib { margin: 0; font-size: 13px; line-height: 1.5; }
+.wf-contrib { color: var(--gx-muted); }
+.wf-contrib b { color: var(--gx-text); }
+.wf-skills { list-style: none; margin: auto 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.wf-skills li { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .06); color: var(--gx-muted); }
+.wf-chat { align-self: flex-start; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--gx-line); background: rgba(255, 255, 255, .06); color: #e6f0ff !important; text-decoration: none; font-weight: 600; font-size: 13px; }
+.wf-chat:hover { border-color: var(--wf-c); }
+.wf-chat:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px; }
+.wf-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; counter-reset: wf; }
+.wf-steps li { counter-increment: wf; display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--gx-line); border-radius: 12px; background: var(--gx-glass); font-size: 13px; color: var(--gx-muted); }
+.wf-steps li::before { content: counter(wf); font-weight: 700; color: var(--gx-cyan); }
+.wf-steps b { color: var(--gx-text); }
+@media (prefers-reduced-motion: reduce) { .wf-card { transition: none; } .wf-card:hover { transform: none; } }

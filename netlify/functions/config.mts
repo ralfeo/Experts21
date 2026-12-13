@@ -7,6 +7,7 @@ import { resolveModel, team } from "../lib/team.ts";
 export default async (req: Request) => {
   return json({
     passwordRequired: passwordRequired(),
+    publicDemo: !passwordRequired(),
     authorized: isAuthorized(req),
     apiKeyConfigured: Boolean(process.env.ANTHROPIC_API_KEY),
     transport: process.env.EXECUTION_MODE === "stream" ? "stream" : "background",

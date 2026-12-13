@@ -17,7 +17,10 @@ function historyOf(messages: UiMessage[]): ChatTurn[] {
     else if (m.status === "done" && m.text) turns.push({ role: "assistant", content: m.text });
     else if (turns.length && turns[turns.length - 1].role === "user") turns.pop(); // drop questions that never got an answer
   }
-  return turns;
+  // The public API accepts at most 20 turns; keep the most recent ones, starting with a user turn.
+  let recent = turns.slice(-18);
+  while (recent.length && recent[0].role !== "user") recent = recent.slice(1);
+  return recent;
 }
 
 export default function App() {

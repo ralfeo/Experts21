@@ -172,4 +172,11 @@ const roster = {
 };
 fs.writeFileSync(path.join(root, "web", "src", "generated", "roster.json"), JSON.stringify(roster, null, 2) + "\n");
 
+// Public AI Workforce page: technical agents' METADATA only (id, name, title, model, group, color, purpose,
+// skill names). Never instruction bodies, knowledge content, tools or file paths. Kept apart from roster.json.
+const workforce = {
+  technicalTeam: technicalAgents.map(({ id, name, title, model, color, group, purpose, skills: s }) => ({ id, name, title, model, color, group, purpose, skills: s })),
+};
+fs.writeFileSync(path.join(root, "web", "src", "generated", "workforce.json"), JSON.stringify(workforce, null, 2) + "\n");
+
 console.log(`EnergyIQ team data built: ${builtFrom.agents} public agents (+${technicalAgents.length} technical, server-side only), ${builtFrom.skills} skills, ${builtFrom.knowledgeDocs} knowledge docs, ${builtFrom.researchDocs} research docs.`);

@@ -21,6 +21,13 @@ export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 
+/** 429 (or 503) for the public demo limits; `error` is a stable code and `message` is safe to show. */
+export function limited(d: { status: number; message: string; retryAfter: number }): Response {
+  const res = json({ error: d.status === 429 ? "rate_limited" : "limits_unavailable", message: d.message }, d.status);
+  res.headers.set("retry-after", String(d.retryAfter));
+  return res;
+}
+
 export const unauthorized = () => json({ error: "Password required or incorrect." }, 401);
 
 export class BadRequest extends Error {
@@ -38,6 +45,10 @@ export class UnknownAgent extends BadRequest {
 }
 
 const MAX_TEXT = 60_000;
+/** Public-demo input caps: one user message, one conversation, and the whole request body. */
+export const MAX_USER_CHARS = 4_000;
+export const MAX_TURNS = 20;
+export const MAX_BODY_CHARS = 400_000;
 const str = (v: unknown, field: string, max = MAX_TEXT): string => {
   if (typeof v !== "string") throw new BadRequest(`${field} must be a string`);
   if (v.length > max) throw new BadRequest(`${field} is too long (max ${max} characters)`);
@@ -55,10 +66,10 @@ const agentId = (v: unknown, field: string): string => {
 };
 
 function turns(v: unknown, field: string): ChatTurn[] {
-  const list = arr(v, field, 60).map((t, i) => {
+  const list = arr(v, field, MAX_TURNS).map((t, i) => {
     const o = (t ?? {}) as Record<string, unknown>;
     if (o.role !== "user" && o.role !== "assistant") throw new BadRequest(`${field}[${i}].role must be user or assistant`);
-    return { role: o.role, content: str(o.content, `${field}[${i}].content`) } as ChatTurn;
+    return { role: o.role, content: str(o.content, `${field}[${i}].content`, o.role === "user" ? MAX_USER_CHARS : MAX_TEXT) } as ChatTurn;
   });
   return list.filter((t) => t.content.trim().length > 0);
 }
@@ -106,14 +117,14 @@ export function parseStep(v: unknown): Step {
       return { kind: "chat", agent: agentId(o.agent, "agent"), messages };
     }
     case "plan":
-      return { kind: "plan", question: str(o.question, "question", 20_000), history: turns(o.history ?? [], "history") };
+      return { kind: "plan", question: str(o.question, "question", MAX_USER_CHARS), history: turns(o.history ?? [], "history") };
     case "expert":
-      return { kind: "expert", question: str(o.question, "question", 20_000), history: turns(o.history ?? [], "history"), expert: expert(o.expert), prior: results(o.prior ?? [], "prior") };
+      return { kind: "expert", question: str(o.question, "question", MAX_USER_CHARS), history: turns(o.history ?? [], "history"), expert: expert(o.expert), prior: results(o.prior ?? [], "prior") };
     case "audit":
-      return { kind: "audit", question: str(o.question, "question", 20_000), results: results(o.results, "results") };
+      return { kind: "audit", question: str(o.question, "question", MAX_USER_CHARS), results: results(o.results, "results") };
     case "synthesize":
       return {
-        kind: "synthesize", question: str(o.question, "question", 20_000), history: turns(o.history ?? [], "history"),
+        kind: "synthesize", question: str(o.question, "question", MAX_USER_CHARS), history: turns(o.history ?? [], "history"),
         plan: plan(o.plan), results: results(o.results ?? [], "results"), audit: o.audit == null ? null : str(o.audit, "audit"),
       };
     default:
@@ -121,7 +132,7 @@ export function parseStep(v: unknown): Step {
   }
 }
 
-export async function readJson(req: Request, maxBytes = 2_000_000): Promise<unknown> {
+export async function readJson(req: Request, maxBytes = MAX_BODY_CHARS): Promise<unknown> {
   const text = await req.text();
   if (text.length > maxBytes) throw new BadRequest("Request body too large");
   try { return JSON.parse(text); } catch { throw new BadRequest("Request body must be JSON"); }

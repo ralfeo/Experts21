@@ -4,7 +4,7 @@
 const { chromium } = require("playwright");
 const base = process.argv[2] || "http://localhost:4173";
 const dir = process.argv[3] || ".";
-const routes = [["landing", "#/"], ["gas-ops", "#/gas-ops"], ["studio", "#/studio"], ["how-it-works", "#/how-it-works"], ["resources", "#/resources"], ["chat", "#/chat"]];
+const routes = [["landing", "#/"], ["gas-ops", "#/gas-ops"], ["studio", "#/studio"], ["how-it-works", "#/how-it-works"], ["resources", "#/resources"], ["workforce", "#/workforce"], ["chat", "#/chat"]];
 let fails = 0;
 const check = (ok, m) => { console.log((ok ? "PASS: " : "FAIL: ") + m); if (!ok) fails++; };
 
@@ -25,6 +25,10 @@ const check = (ok, m) => { console.log((ok ? "PASS: " : "FAIL: ") + m); if (!ok)
       if (w === 390) {
         const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         check(ov <= 0, `390px ${hash}: no horizontal overflow (scrollWidth-clientWidth=${ov})`);
+      }
+      if (name === "workforce") {
+        check(await page.locator(".wf-card").count() === 37, `${w}px workforce: 37 agent cards`);
+        check(await page.getByRole("heading", { name: "Technical team (built this application)" }).isVisible(), `${w}px workforce: technical section`);
       }
       if (name === "studio") {
         check(await page.getByRole("heading", { name: "Studio is not enabled on this deployment" }).isVisible(), `${w}px studio: shows "Studio is not enabled on this deployment"`);

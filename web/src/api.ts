@@ -16,7 +16,7 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, { headers: authHeaders(), signal });
   if (res.status === 401) throw new AuthError("Password required");
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? `${res.status} ${res.statusText}`);
+  if (!res.ok) throw new Error(body.message ?? body.error ?? `${res.status} ${res.statusText}`);
   return body as T;
 }
 
@@ -80,7 +80,7 @@ async function runStream(step: Step, onProgress: (p: Progress) => void, signal?:
   if (res.status === 401) throw new AuthError("Password required");
   if (!res.ok || !res.body) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Request failed (${res.status}).`);
+    throw new Error(body.message ?? body.error ?? `Request failed (${res.status}).`);
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

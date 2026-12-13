@@ -164,8 +164,13 @@ function walk(dir: string): string[] {
   });
 }
 
-describe("browser artefacts contain no technical agents", () => {
-  test("web/src/generated/roster.json", () => {
+/** Distinctive plain-text lines from a document (skip short, quoted or escaped lines so JS string escaping cannot hide a leak). */
+function sentences(text: string, max: number): string[] {
+  return text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length >= 70 && /^[\x20-\x7e]+$/.test(l) && !/["\\`]/.test(l)).slice(0, max);
+}
+
+describe("browser artefacts contain no technical instructions or knowledge", () => {
+  test("web/src/generated/roster.json has no technical agents", () => {
     const text = readFileSync(path.join(root, "web", "src", "generated", "roster.json"), "utf8");
     assert.deepEqual(leaks(text), []);
     const roster = JSON.parse(text);
@@ -173,12 +178,24 @@ describe("browser artefacts contain no technical agents", () => {
     assert.ok(!roster.groups.includes("Technical development team"));
     assert.equal(roster.builtFrom.agents, 21);
   });
+  test("web/src/generated/workforce.json is metadata only", () => {
+    const wf = JSON.parse(readFileSync(path.join(root, "web", "src", "generated", "workforce.json"), "utf8"));
+    assert.equal(wf.technicalTeam.length, techIds().length);
+    for (const a of wf.technicalTeam) assert.deepEqual(Object.keys(a).sort(), ["color", "group", "id", "model", "name", "purpose", "skills", "title"]);
+  });
   const dist = path.join(root, "dist");
-  test("dist/** (after npm run build)", { skip: existsSync(dist) ? false : "dist/ not built" }, () => {
+  test("dist/** has no technical agent bodies or knowledge (after npm run build)", { skip: existsSync(dist) ? false : "dist/ not built" }, () => {
+    const probes: Array<[string, string]> = [];
+    for (const a of team.technicalAgents) {
+      for (const s of sentences(a.body, 6)) probes.push([`${a.id} body`, s]);
+      for (const k of a.knowledge) for (const s of sentences(k.content, 3)) probes.push([k.path, s]);
+    }
+    assert.ok(probes.length > 50, "enough probe sentences");
     const found: string[] = [];
     for (const f of walk(dist)) {
       if (!/\.(js|mjs|css|html|json|webmanifest|svg|txt|map)$/i.test(f)) continue;
-      for (const hit of leaks(readFileSync(f, "utf8"))) found.push(`${path.relative(root, f)}: ${hit}`);
+      const text = readFileSync(f, "utf8");
+      for (const [src, s] of probes) if (text.includes(s)) found.push(`${path.relative(root, f)}: ${src}: ${s.slice(0, 50)}`);
     }
     assert.deepEqual(found, []);
   });

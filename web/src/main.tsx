@@ -14,12 +14,14 @@ const GasOps = lazy(() => import("./gasops/GasOps"));
 const Studio = lazy(() => import("./studio/Studio"));
 const HowItWorks = lazy(() => import("./pages/HowItWorks"));
 const Resources = lazy(() => import("./pages/Resources"));
+const Workforce = lazy(() => import("./pages/Workforce"));
 
 function Page({ id }: { id: RouteId }) {
   switch (id) {
     case "landing": return <Landing />;
     case "chat": return <App />;
     case "gas-ops": return <GasOps />;
+    case "workforce": return <Workforce />;
     case "studio": return <Studio />;
     case "how-it-works": return <HowItWorks />;
     case "resources": return <Resources />;
@@ -51,7 +53,7 @@ function Root() {
   return (
     <div className="site-shell">
       <SiteNav current={r} />
-      <main ref={main} id="site-main" tabIndex={-1} className={`site-main ${r === "how-it-works" || r === "resources" ? "page" : r === "chat" ? "fill" : ""}`}>{content}</main>
+      <main ref={main} id="site-main" tabIndex={-1} className={`site-main ${r === "how-it-works" || r === "resources" || r === "workforce" ? "page" : r === "chat" ? "fill" : ""}`}>{content}</main>
       <IosInstallHint />
     </div>
   );

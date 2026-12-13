@@ -288,7 +288,7 @@ export function AskExpert({ sim, onStatus }: { sim: SimState; onStatus?: (s: "id
     ctrl.current?.abort(); ctrl.current = new AbortController();
     setStatus("running"); setAnswer(""); setActivity([]);
     try {
-      const content = `${simContext(sim)}\n\nQUESTION FROM THE USER (answer briefly, for the current step of the simulation): ${q}`;
+      const content = `${simContext(sim).slice(0, 3000)}\n\nQUESTION FROM THE USER (answer briefly, for the current step of the simulation): ${q.slice(0, 600)}`; // public API caps a message at 4,000 chars
       const r = await runStep(config.transport, { kind: "chat", agent, messages: [{ role: "user", content }] },
         (p) => { setAnswer(p.text); setActivity(p.activity); }, ctrl.current.signal);
       setAnswer(r.text); setStatus("idle");

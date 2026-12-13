@@ -26,12 +26,12 @@ type IQExpertId = (typeof IQ_EXPERTS)[number]["id"];
 export function buildIQPrompt(context: string, question: string): string {
   return [
     "Current simulation state (HYPOTHETICAL):",
-    context.trim(),
+    context.trim().slice(0, 3000), // the public API caps a user message at 4,000 characters
     "",
     "Use only the numbers above; they come from the deterministic simulation engine. Do not recompute or invent figures.",
     "This is a teaching simulation: never suggest executing real trades, nominations or purchases.",
     "",
-    `QUESTION FROM THE USER (answer briefly, for the current step of the simulation): ${question.trim()}`,
+    `QUESTION FROM THE USER (answer briefly, for the current step of the simulation): ${question.trim().slice(0, 600)}`,
   ].join("\n");
 }
 

@@ -1,10 +1,11 @@
 // Shared top navigation: brand plus the five destinations, in the same glass style on every page except the landing
 // hero (styled by the landing page itself) and the control center (its command bar carries the same links).
-export type RouteId = "landing" | "chat" | "gas-ops" | "studio" | "how-it-works" | "resources";
+export type RouteId = "landing" | "chat" | "gas-ops" | "workforce" | "studio" | "how-it-works" | "resources";
 
 export const ROUTES: { id: RouteId; hash: string; label: string; title: string }[] = [
   { id: "landing", hash: "#/", label: "Home", title: "Home" },
   { id: "chat", hash: "#/chat", label: "Expert Chat", title: "Expert Chat" },
+  { id: "workforce", hash: "#/workforce", label: "AI Workforce", title: "AI Workforce" },
   { id: "gas-ops", hash: "#/gas-ops", label: "Control Center", title: "Gas Operations Control Center" },
   { id: "studio", hash: "#/studio", label: "Studio", title: "Technical Development Studio" },
   { id: "how-it-works", hash: "#/how-it-works", label: "How it works", title: "How it works" },
