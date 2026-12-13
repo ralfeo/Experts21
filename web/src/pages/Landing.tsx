@@ -309,7 +309,7 @@ export function Landing() {
         <div className="ln-vignette" aria-hidden="true" />
         <div className="ln-hero-inner">
           <p className="ln-over ln-in" style={{ "--i": 0 } as CSSProperties}>EnergyIQ for utility energy marketing and trading</p>
-          <h1 className="ln-h1 ln-in" style={{ "--i": 1 } as CSSProperties}>From the ground<br />to the <em>grid.</em></h1>
+          <h1 className="ln-h1 ln-in" style={{ "--i": 1 } as CSSProperties}>From Purchase<br />to <em>Power.</em></h1>
           <p className="ln-sub ln-in" style={{ "--i": 2 } as CSSProperties}>A living model of your gas supply chain. See scheduled flow, watch a constraint land, and review the reroute with an expert team that shows its math.</p>
           <div className="ln-cta ln-in" style={{ "--i": 3 } as CSSProperties}>
             <a className="ln-btn primary" href="#/gas-ops">Enter the Operations Center<span aria-hidden="true" style={{ marginLeft: 8 }}>&rarr;</span></a>
