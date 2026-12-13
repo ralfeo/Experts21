@@ -44,7 +44,8 @@ export function computeContentHash(p: Pick<Proposal, "branch" | "summary" | "fil
 
 /** What the browser may see: everything except the file bodies (the diff carries what changes). */
 export function toView(p: Proposal) {
-  return { ...p, files: p.files.map(({ content: _c, ...rest }) => rest) };
+  const { sid: _sid, ...pub } = p; // never send the creating session id to the browser
+  return { ...pub, files: p.files.map(({ content: _c, ...rest }) => rest) };
 }
 export const toSummary = (p: Proposal) => ({
   id: p.id, status: p.status, createdAt: p.createdAt, expiresAt: p.expiresAt, agent: p.agent, summary: p.summary,
