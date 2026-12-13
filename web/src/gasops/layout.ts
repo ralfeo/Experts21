@@ -17,6 +17,17 @@ export function useBreakpoint(): Bp {
   return bp;
 }
 
+/** True while the viewport is at least `px` wide. */
+export function useMinWidth(px: number): boolean {
+  const [ok, setOk] = useState(() => window.innerWidth >= px);
+  useEffect(() => {
+    const f = () => setOk(window.innerWidth >= px);
+    addEventListener("resize", f);
+    return () => removeEventListener("resize", f);
+  }, [px]);
+  return ok;
+}
+
 export type PanelId = "timeline" | "alerts" | "trading" | "scheduling" | "results" | "ask";
 export type RightPanel = Exclude<PanelId, "timeline" | "alerts">;
 export const RIGHT_PANELS: RightPanel[] = ["trading", "scheduling", "results", "ask"];

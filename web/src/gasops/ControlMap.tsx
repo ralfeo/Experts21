@@ -17,7 +17,7 @@ import type { RouteEvaluation, SimState } from "../sim/types.ts";
 import { GIS_SIZE, NET_SIZE, type ViewMode, nodePoint, segmentPoints, statePaths, toPath, gulfLabel } from "./geo";
 import {
   COLORS, GIS_BOUNDS, GULF_LABEL, MAP_STYLE, NET_FRAME, PERIOD, STATE_LABELS, STATE_LAYER_IDS, TRAIL, type MapLayerToggles,
-  type NodeDatum, type PipeDatum, type Scene, type Trip, buildScene, buildTrips, esc, flowWidth, fmtNum, pipeTooltip, shortName, statusLabel,
+  type LabelItem, type NodeDatum, type PipeDatum, type Scene, type Trip, SEGMENT_LABEL_MIN_ZOOM, buildScene, buildTrips, esc, flowWidth, fmtNum, pipeTooltip, placeLabels, shortName, statusLabel,
 } from "./mapData";
 import "./controlmap.css";
 
@@ -63,7 +63,9 @@ export function webglAvailable(): boolean {
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---------------- deck.gl layer builders (shared by both views) ----------------
-interface DrawOpts { mode: ViewMode; time: number; pulse: number | null; toggles: MapLayerToggles }
+interface DrawOpts { mode: ViewMode; time: number; pulse: number | null; toggles: MapLayerToggles; view: ViewInfo | null }
+/** Current zoom and a map-to-screen projection, used for manual label collision. */
+interface ViewInfo { zoom: number; project: (p: [number, number]) => [number, number] }
 const alpha = (c: readonly number[], a: number): [number, number, number, number] => [c[0], c[1], c[2], a];
 
 function buildLayers(S: Stack, scene: Scene, trips: Trip[], o: DrawOpts): Layer[] {
@@ -118,8 +120,13 @@ function buildLayers(S: Stack, scene: Scene, trips: Trip[], o: DrawOpts): Layer[
     getSize: 12, getColor: (p) => (p.status === "outage" ? COLORS.outage : COLORS.restricted), getPixelOffset: [0, -14], ...font, fontWeight: 700, pickable: false,
   }));
   if (toggles.labels) {
-    out.push(new TextLayer<PipeDatum>({ id: "cm-seg-labels", data: scene.pipes, getPosition: (p) => p.mid, getText: (p) => shortName(p.name), getSize: 11, getColor: COLORS.labelMuted, getPixelOffset: [0, 16], ...font, pickable: false }));
-    out.push(new TextLayer<NodeDatum>({ id: "cm-node-labels", data: scene.nodes, getPosition: (n) => n.position, getText: (n) => shortName(n.name), getSize: 12, getColor: COLORS.label, getTextAnchor: "start", getAlignmentBaseline: "bottom", getPixelOffset: [12, -8], ...font, pickable: false }));
+    // Manual collision: plant > hub > supply > segment; segment labels slide along the line and hide below zoom 5 (GIS view).
+    const view = o.view ?? { zoom: 99, project: (p: [number, number]) => p };
+    const placed = placeLabels(scene, { zoom: view.zoom, project: view.project, minZoom: mode === "gis" ? SEGMENT_LABEL_MIN_ZOOM : null });
+    const lbl = { getPosition: (l: LabelItem) => l.position, getText: (l: LabelItem) => l.text, getSize: (l: LabelItem) => l.size, getColor: (l: LabelItem) => l.color,
+      getTextAnchor: (l: LabelItem) => l.anchor, getAlignmentBaseline: (l: LabelItem) => l.baseline, getPixelOffset: (l: LabelItem) => l.offset, ...font, pickable: false };
+    out.push(new TextLayer<LabelItem>({ id: "cm-seg-labels", data: placed.segments, ...lbl }));
+    out.push(new TextLayer<LabelItem>({ id: "cm-node-labels", data: placed.nodes, ...lbl }));
   }
   return out;
 }
@@ -134,8 +141,8 @@ function tooltip(info: PickingInfo) {
 }
 
 // ---------------- engines ----------------
-interface Engine { setLayers(l: Layer[]): void; zoom(dir: 1 | -1): void; fit(): void; setStates(v: boolean): void; destroy(): void }
-interface Handlers { onPick: (id: string) => void; onFail: (e: unknown) => void }
+interface Engine { view(): ViewInfo; setLayers(l: Layer[]): void; zoom(dir: 1 | -1): void; fit(): void; setStates(v: boolean): void; destroy(): void }
+interface Handlers { onPick: (id: string) => void; onFail: (e: unknown) => void; onView: () => void }
 
 function onClickPick(h: Handlers) {
   return (info: PickingInfo) => {
@@ -157,8 +164,10 @@ function createGis(S: Stack, host: HTMLElement, h: Handlers): Engine {
   let statesOn = true;
   const applyStates = () => { for (const id of STATE_LAYER_IDS) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", statesOn ? "visible" : "none"); };
   map.on("load", applyStates);
+  map.on("move", h.onView);
   map.on("error", (e) => console.warn("[ControlMap] maplibre:", e.error?.message ?? e));
   return {
+    view: () => ({ zoom: map.getZoom(), project: (p) => { const q = map.project(p); return [q.x, q.y]; } }),
     setLayers: (l) => overlay.setProps({ layers: l }),
     zoom: (d) => (d > 0 ? map.zoomIn() : map.zoomOut()),
     fit: () => map.fitBounds(GIS_BOUNDS, { padding: 24, duration: 400 }),
@@ -176,9 +185,13 @@ function createNetwork(S: Stack, host: HTMLElement, h: Handlers): Engine {
   const deck = new S.core.Deck({
     parent: host, views: new S.core.OrthographicView({ id: "net", flipY: true }), initialViewState: vs as never, controller: true,
     layers: [], getTooltip: tooltip, onClick: onClickPick(h), pickingRadius: 8, onError: (e: Error) => h.onFail(e),
-    onViewStateChange: ({ viewState }: { viewState: Record<string, unknown> }) => { vs = viewState; },
+    onViewStateChange: ({ viewState }: { viewState: Record<string, unknown> }) => { vs = viewState; h.onView(); },
   } as never);
   return {
+    view: () => {
+      const w = host.clientWidth || NET_FRAME.w, hh = host.clientHeight || NET_FRAME.h, z = (vs.zoom as number) ?? 0, t = (vs.target as number[]) ?? [NET_FRAME.w / 2, NET_FRAME.h / 2], k = 2 ** z;
+      return { zoom: z, project: (p) => [(p[0] - t[0]) * k + w / 2, (p[1] - t[1]) * k + hh / 2] };
+    },
     setLayers: (l) => deck.setProps({ layers: l }),
     zoom: (d) => { vs = { ...vs, zoom: Math.max(-3, Math.min(4, (vs.zoom as number) + d * 0.5)) }; deck.setProps({ initialViewState: { ...vs, transitionDuration: 200 } as never }); },
     fit: () => { vs = fitView(); deck.setProps({ initialViewState: { ...vs, transitionDuration: 400 } as never }); },
@@ -216,7 +229,7 @@ export default function ControlMap(props: ControlMapProps) {
       if (dead || !host.current) return;
       stack.current = S;
       try {
-        const handlers: Handlers = { onPick: (id) => onSelectRef.current(id), onFail: fail };
+        const handlers: Handlers = { onPick: (id) => onSelectRef.current(id), onFail: fail, onView: () => drawRef.current() };
         eng = view === "gis" ? createGis(S, host.current, handlers) : createNetwork(S, host.current, handlers);
         engine.current = eng;
         setReady(true);
@@ -230,7 +243,7 @@ export default function ControlMap(props: ControlMapProps) {
     const S = stack.current, e = engine.current;
     if (!S || !e) return;
     const pulse = animate && !reducedMotion() ? (performance.now() % 2400) / 2400 : null;
-    try { e.setLayers(buildLayers(S, scene, trips, { mode: view, time: clock.current, pulse, toggles: layers })); } catch (err) { setFailed(true); console.warn("[ControlMap] draw failed:", err); }
+    try { e.setLayers(buildLayers(S, scene, trips, { mode: view, time: clock.current, pulse, toggles: layers, view: e.view() })); } catch (err) { setFailed(true); console.warn("[ControlMap] draw failed:", err); }
   }, [scene, trips, view, layers, animate]);
   const drawRef = useRef(draw);
   drawRef.current = draw;

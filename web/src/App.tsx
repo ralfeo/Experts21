@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AuthError, fetchConfig, runStep, setPassword, getPassword } from "./api";
+import { ASK_OFFLINE, AuthError, fetchConfig, runStep, setPassword, getPassword } from "./api";
 import { Avatar, Composer, Login, Logo, MessageView, ModelBadge, ProfileDrawer, Sidebar } from "./components";
 import { agentById, roster } from "./roster";
 import { suggestionsFor, TEAM_SUGGESTIONS } from "./suggestions";
@@ -113,7 +113,7 @@ export default function App() {
         <a className="chip gx-chip-link" href="#/gas-ops">Gas Operations prototype →</a>
         <span className="chip" title="EnergyIQ agents support human decision-making. They never execute trades, nominations or purchases.">Decision support only · No trades executed</span>
       </header>
-      {loadError && <div className="banner error">Could not reach the EnergyIQ server functions: {loadError}. If you opened the built files directly, run the app with <code>netlify dev</code> or deploy it to Netlify.</div>}
+      {loadError && <div className="banner offline" role="status" title={loadError}>{ASK_OFFLINE}. Run the app with <code>netlify dev</code> or deploy it to Netlify to chat with the experts.</div>}
       {config && !config.apiKeyConfigured && <div className="banner error">ANTHROPIC_API_KEY is not set on the server. Add it in Netlify (Site configuration → Environment variables) and redeploy.</div>}
       {config && !config.passwordRequired && <div className="banner warn">Open access: anyone with this URL can use the app and your Anthropic API credits. Set APP_PASSWORD in Netlify to require a password.</div>}
       <div className="layout">

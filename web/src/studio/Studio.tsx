@@ -125,6 +125,7 @@ function LoginForm({ notice, onSignedIn, onError }: { notice: string; onSignedIn
 
   return (
     <section className="st-card st-login" aria-labelledby="st-login-h">
+      <svg className="st-lock" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /><circle cx="12" cy="15.5" r="1.2" fill="#fbbf24" stroke="none" /></svg>
       <h1 id="st-login-h">Administrator sign-in</h1>
       <p className="st-muted">Only the product owner may use the Studio. Your password is checked on the server and is never stored in this browser.</p>
       {notice && <p className="st-note" role="status">{notice}</p>}

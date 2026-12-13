@@ -1,7 +1,7 @@
 // Desk and detail panels of the Gas Operations control center. Every number comes from the deterministic engine
 // (../sim/engine.ts); these components only format and call engine actions.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { fetchConfig, runStep } from "../api";
+import { ASK_OFFLINE, AuthError, fetchConfig, runStep } from "../api";
 import { Markdown } from "../components";
 import {
   CONSTRAINED_SEGMENT, DEFAULT_ASSUMPTIONS, DEMAND_SPIKE_INCREMENT, JOURNEY, applyConstraint, closeGasDay, confirmSchedules, evaluateRoute,
@@ -278,9 +278,10 @@ export function AskExpert({ sim, onStatus }: { sim: SimState; onStatus?: (s: "id
   const [answer, setAnswer] = useState("");
   const [status, setStatus] = useState<"idle" | "running" | "error">("idle");
   const [activity, setActivity] = useState<string[]>([]);
+  const [offline, setOffline] = useState("");
   const ctrl = useRef<AbortController | null>(null);
   useEffect(() => { onStatus?.(status); }, [status, onStatus]);
-  useEffect(() => { fetchConfig().then(setConfig).catch((e) => { setStatus("error"); setAnswer(`Could not reach the server functions: ${(e as Error).message}`); }); }, []);
+  useEffect(() => { fetchConfig().then(setConfig).catch((e) => { setOffline(e instanceof AuthError ? "This site needs the app password. Sign in on the Expert Chat page first." : ASK_OFFLINE); }); }, []);
   useEffect(() => () => ctrl.current?.abort(), []);
   const ask = async () => {
     if (!config) return;
@@ -311,6 +312,7 @@ export function AskExpert({ sim, onStatus }: { sim: SimState; onStatus?: (s: "id
         <button className="gx-btn primary" onClick={ask} disabled={!config || status === "running"}>{status === "running" ? `${who.name} is thinking…` : `Ask ${who.name}`}</button>
         {status === "running" && <button className="gx-btn" onClick={() => { ctrl.current?.abort(); setStatus("idle"); }}>Stop</button>}
       </div>
+      {offline && <p className="gx-answer err" role="status">{offline}</p>}
       {activity.length > 0 && <p className="gx-fine">{activity[activity.length - 1]}</p>}
       {answer && <div className={`gx-answer ${status === "error" ? "err" : ""}`}><Markdown text={answer} /></div>}
       <details className="gx-fine"><summary>Context sent with your question</summary><pre>{simContext(sim)}</pre></details>

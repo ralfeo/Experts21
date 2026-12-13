@@ -42,7 +42,7 @@ export default function Resources() {
           <ul className="pg-cards">
             {g.items.map((it) => (
               <li key={it.href}>
-                <a href={it.href} target="_blank" rel="noopener noreferrer">{it.label}<span className="pg-sr"> (opens in a new tab)</span><span aria-hidden="true"> ↗</span></a>
+                <a href={it.href} target="_blank" rel="noopener noreferrer">{it.label}<span className="pg-sr"> (opens in a new tab)</span><span className="arrow" aria-hidden="true"> ↗</span></a>
                 <p>{it.note}</p>
               </li>
             ))}

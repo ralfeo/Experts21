@@ -20,13 +20,13 @@
 @media (max-width: 767px) { .site-badge { display: none; } .site-nav { align-items: flex-start; flex-wrap: wrap; } .site-nav nav { flex-basis: 100%; } }
 .gx-loading { padding: 40px; color: #e6f0ff; }
 
-.pg { max-width: 860px; margin: 0 auto; padding: 28px 20px 64px; color: var(--gx-text, #e6f0ff); line-height: 1.6; font-size: 15px;
+.pg { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; color: var(--gx-text, #e6f0ff); line-height: 1.6; font-size: 14.5px;
   background: transparent; }
 .site-main.page { background: radial-gradient(1200px 600px at 70% -10%, #12407a 0%, transparent 60%), radial-gradient(900px 500px at -10% 110%, #0c3b4f 0%, transparent 55%), #06142a; }
-.pg h1 { font-size: 30px; margin: 0 0 8px; line-height: 1.2; }
-.pg h2 { font-size: 20px; margin: 32px 0 8px; color: #7dd3fc; }
+.pg h1 { font-size: clamp(24px, 2.4vw, 28px); margin: 0 0 8px; line-height: 1.2; }
+.pg h2 { font-size: 17px; margin: 32px 0 8px; color: #7dd3fc; }
 .pg h2:focus { outline: 2px solid #fbbf24; outline-offset: 4px; }
-.pg-lead { font-size: 16.5px; color: #c7d7ee; max-width: 70ch; }
+.pg-lead { font-size: 16px; color: #a3b6d3; max-width: 70ch; }
 .pg a { color: #67e8f9; }
 .pg code { background: rgba(255, 255, 255, .1); color: #e6f0ff; }
 .pg-toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
@@ -39,11 +39,19 @@
 .pg-table tbody th { font-weight: 600; width: 38%; }
 @media (max-width: 600px) { .pg-table, .pg-table tbody, .pg-table tr, .pg-table th, .pg-table td { display: block; width: auto !important; } .pg-table thead { display: none; } .pg-table tr { border-bottom: 1px solid var(--gx-line); padding: 6px 0; } .pg-table th, .pg-table td { border: 0; padding: 3px 0; } }
 .pg-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; }
-.pg-cards li { padding: 12px 14px; background: var(--gx-glass, rgba(18, 44, 82, .55)); border: 1px solid var(--gx-line); border-radius: 12px; }
-.pg-cards li a { font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.pg-cards li { padding: 12px 14px; background: var(--gx-glass, rgba(18, 44, 82, .55)); border: 1px solid var(--gx-line); border-radius: 12px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 8px 24px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .07); transition: border-color .2s; }
+.pg-cards li:hover { border-color: rgba(125, 211, 252, .38); }
+.pg-cards li a { font-weight: 600; text-decoration: none; overflow-wrap: anywhere; text-wrap: balance; }
+.pg-cards li a .arrow { white-space: nowrap; }
 .pg-cards li a:hover { text-decoration: underline; }
 .pg-cards p { margin: 4px 0 0; font-size: 13px; color: var(--gx-muted, #a3b6d3); }
 .pg-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 .pg-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--gx-line); background: rgba(255, 255, 255, .06); color: #e6f0ff !important; text-decoration: none; font-weight: 600; }
 .pg-btn.primary { background: linear-gradient(135deg, #0ea5b7, #0f766e); border-color: transparent; }
 .pg-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* iOS "Add to Home Screen" hint (ui/IosInstallHint.tsx) */
+.a2hs { position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); z-index: 90; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; font-size: 13px; color: #e6f0ff; background: rgba(8, 26, 52, .96); border: 1px solid rgba(125, 211, 252, .3); box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+.a2hs span { flex: 1; }
+.a2hs button { min-height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid rgba(125, 211, 252, .3); background: rgba(255, 255, 255, .08); color: #e6f0ff; font: inherit; font-weight: 600; }
+.a2hs button:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px; }

@@ -14,7 +14,7 @@ import { IQOrb, type OrbState } from "./IQCompanion";
 import { MapView, SegmentsTable } from "./MapViews";
 import { AlertsPanel, type RailItem, SEVERITY, type Toast, Toasts, unackCount, unackCritical } from "./alerts";
 import {
-  type Bp, PANEL_TITLES, type PanelId, type Prefs, RIGHT_PANELS, type RightPanel, SPEEDS, clearPrefs, defaultPrefs, isRightPanel, loadPrefs, savePrefs, useBreakpoint,
+  type Bp, PANEL_TITLES, type PanelId, type Prefs, RIGHT_PANELS, type RightPanel, SPEEDS, clearPrefs, defaultPrefs, isRightPanel, loadPrefs, savePrefs, useBreakpoint, useMinWidth,
 } from "./layout";
 import { Kpis, Log, type UiLog, Results, SchedulingDesk, SegmentDetails, TradingDesk, fmt, simContext } from "./panels";
 import { IQAsk } from "./IQAsk";
@@ -25,6 +25,7 @@ const RAIL_ICON: Record<PanelId, string> = { timeline: "⏱", alerts: "▲", tra
 
 export default function GasOps() {
   const bp = useBreakpoint();
+  const roomy = useMinWidth(1600); // speed and flow controls only fit inline from 1600 px; below that they live in the More menu
   const desktop = bp === "xl" || bp === "wide" || bp === "laptop";
   const [prefs, setPrefsRaw] = useState<Prefs>(loadPrefs);
   const setPrefs = useCallback((fn: (p: Prefs) => Prefs) => setPrefsRaw(fn), []);
@@ -218,6 +219,15 @@ export default function GasOps() {
     });
   }, [desktop, bp, setPrefs]);
 
+  // When the gas day closes: close the segment inspector and show the Results panel (phone: the Results tab).
+  const openRef = useRef(openPanel);
+  openRef.current = openPanel;
+  useEffect(() => {
+    if (!sim.dayClosed) return;
+    setInspector(false);
+    openRef.current("results", false);
+  }, [sim.dayClosed]);
+
   // ---------------- keyboard shortcuts (chords only) ----------------
   const kb = useRef({ playing: false, hasInspector: false, overlay: null as PanelId | null, sheetFull: false, help: false, shortcuts: true });
   kb.current = { playing, hasInspector: inspector, overlay, sheetFull, help, shortcuts: prefs.shortcuts };
@@ -314,6 +324,7 @@ export default function GasOps() {
   );
   const links = (
     <>
+      <a className="gx-link" href="#/">Home</a>
       <a className="gx-link" href="#/chat">Expert Chat</a>
       <a className="gx-link" href="#/studio">Studio</a>
       <a className="gx-link" href="#/how-it-works">How it works</a>
@@ -324,9 +335,9 @@ export default function GasOps() {
     <Popover label="More" buttonLabel="More ⋯" align="right">
       {!mid && <div className="gx-pop-row">{scenarioSel}</div>}
       {bp === "phone" && <div className="gx-pop-row"><button className="gx-btn" onClick={stepGuided} disabled={playing || cursor >= scenario.length}>Step ›</button><button className="gx-btn" onClick={replay}>↻ Replay</button></div>}
-      {!mid && <div className="gx-pop-row">{viewToggle}</div>}
-      {!full && <div className="gx-pop-row">{speedGroup}</div>}
-      {!full && <div className="gx-pop-row" role="group" aria-label="Layers">{layerChecks}</div>}
+      {!full && <div className="gx-pop-row">{viewToggle}</div>}
+      {!roomy && <div className="gx-pop-row">{speedGroup}</div>}
+      {!roomy && <div className="gx-pop-row" role="group" aria-label="Layers">{layerChecks}</div>}
       <div className="gx-pop-links">{links}</div>
       <div className="gx-pop-row">
         <button className="gx-btn" onClick={() => reset()}>Reset simulation</button>
@@ -335,7 +346,10 @@ export default function GasOps() {
       </div>
     </Popover>
   );
-  const playBtn = <button className="gx-btn primary" onClick={play} disabled={cursor >= scenario.length && !playing} aria-pressed={playing}>{playing ? "❚❚ Pause" : cursor ? "▶ Resume" : "▶ Play"}</button>;
+  const ended = cursor >= scenario.length && !playing; // the guided day is over: Replay becomes the primary action
+  const playBtn = ended
+    ? <button className="gx-btn primary" onClick={replay}>↻ Replay</button>
+    : <button className="gx-btn primary" onClick={play} aria-pressed={playing}>{playing ? "❚❚ Pause" : cursor ? "▶ Resume" : "▶ Play"}</button>;
 
   const dockOpenLeft = leftEff, dockOpenRight = rightEff;
 
@@ -350,11 +364,11 @@ export default function GasOps() {
         <div className="gx-transport" role="group" aria-label="Scenario controls">
           {playBtn}
           {bp !== "phone" && <><button className="gx-btn" onClick={stepGuided} disabled={playing || cursor >= scenario.length}>Step ›</button>
-            <button className="gx-btn" onClick={replay}>↻ Replay</button></>}
+            {!ended && <button className="gx-btn" onClick={replay}>↻ Replay</button>}</>}
         </div>
-        {full && speedGroup}
-        {mid && viewToggle}
-        {full && <Popover label="Layers" buttonLabel="Layers"><div className="gx-pop-row" role="group" aria-label="Layers">{layerChecks}</div></Popover>}
+        {roomy && speedGroup}
+        {full && viewToggle}
+        {roomy && <Popover label="Layers" buttonLabel="Layers"><div className="gx-pop-row" role="group" aria-label="Layers">{layerChecks}</div></Popover>}
         <span className="gx-badge" title="All operational quantities, prices and contracts are hypothetical. Not connected to any utility or pipeline system. No real trades or nominations.">HYPOTHETICAL SIMULATION</span>
         <span className="gx-grow" />
         {moreMenu}

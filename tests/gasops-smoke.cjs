@@ -92,7 +92,10 @@ const assert = (c, m) => { if (!c) throw new Error("FAIL: " + m); console.log("P
   await page.getByRole("button", { name: "Close gas day" }).click();
   assert((await kpi("Delivered")) === "100,000", "100,000 delivered after replacement");
   assert((await kpi("Delivered cost")) === "$376,250.00", "revised cost $376,250");
-  await openAcc("Results");
+  // Closing the gas day closes the segment inspector and opens the Results panel on its own.
+  await page.locator(".gx-inspector").waitFor({ state: "detached", timeout: 3000 }).then(() => assert(true, "gas day closed: segment inspector closed"), () => assert(false, "gas day closed: segment inspector closed"));
+  await page.waitForFunction(() => [...document.querySelectorAll(".gx-dock.right .gx-acc > h2 > button")].some((b) => /Results/.test(b.textContent || "") && b.getAttribute("aria-expanded") === "true"), null, { timeout: 3000 });
+  assert(true, "gas day closed: Results panel opened");
   const res = page.locator(".gx-dock.right .gx-accbody");
   await page.waitForFunction(() => { const t = document.querySelector(".gx-dock.right .gx-accbody")?.textContent ?? ""; return /\$350,000\.00/.test(t) && /\$26,250\.00/.test(t) && /\$376,250\.00/.test(t); }, null, { timeout: 5000 });
   assert(/\$350,000\.00/.test(await res.innerText()) && /\$26,250\.00/.test(await res.innerText()), "results (animated numbers settle): plan $350,000, premium $26,250, total $376,250");

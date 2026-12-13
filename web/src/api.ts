@@ -9,6 +9,8 @@ export const setPassword = (pw: string) => (pw ? sessionStorage.setItem(PW_KEY, 
 const authHeaders = (): Record<string, string> => ({ "x-energyiq-password": getPassword() });
 
 export class AuthError extends Error {}
+/** Shown when /api cannot be reached (static preview, no server functions) instead of a raw error. */
+export const ASK_OFFLINE = "Ask is offline here: needs server functions";
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, { headers: authHeaders(), signal });

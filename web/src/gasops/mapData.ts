@@ -179,3 +179,66 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 export function pipeTooltip(p: PipeDatum): string {
   return `<b>${esc(p.name)}</b><br/>Status: ${esc(statusLabel(p))}<br/>Utility scheduled ${fmtNum(p.flow)} of ${fmtNum(p.operationalCapacity)} MMBtu/d operational (design ${fmtNum(p.designCapacity)})`;
 }
+
+// ---------- Label collision (manual: deck.gl's CollisionFilterExtension is not available) ----------
+type Anchor = "start" | "middle" | "end";
+type Baseline = "bottom" | "center" | "top";
+export interface LabelItem { id: string; text: string; position: Pt; offset: Pt; anchor: Anchor; baseline: Baseline; size: number; color: Rgba }
+export interface PlacedLabels { nodes: LabelItem[]; segments: LabelItem[] }
+/** Higher wins: plant > hub > supply > compressor > segment. */
+export const NODE_LABEL_PRIORITY: Record<string, number> = { delivery: 4, interconnect: 3, supply: 2, compressor: 1.5 };
+/** Segment labels are hidden below this map zoom (GIS view). */
+export const SEGMENT_LABEL_MIN_ZOOM = 5;
+/** Fractions along a segment tried in order; the first free spot wins, so labels slide along the line instead of stacking at the midpoint. */
+const SEG_TRIES = [0.5, 0.36, 0.64, 0.24, 0.76, 0.14, 0.86];
+const NODE_TRIES: { offset: Pt; anchor: Anchor; baseline: Baseline }[] = [
+  { offset: [12, -8], anchor: "start", baseline: "bottom" }, { offset: [12, 14], anchor: "start", baseline: "top" },
+  { offset: [-12, -8], anchor: "end", baseline: "bottom" }, { offset: [-12, 14], anchor: "end", baseline: "top" },
+];
+interface Box { x0: number; y0: number; x1: number; y1: number }
+const hit = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+function textBox(p: Pt, o: Pt, text: string, size: number, anchor: Anchor, baseline: Baseline): Box {
+  const w = text.length * size * 0.58 + 4, h = size * 1.25 + 2, x = p[0] + o[0], y = p[1] + o[1];
+  const x0 = anchor === "start" ? x : anchor === "end" ? x - w : x - w / 2;
+  const y0 = baseline === "bottom" ? y - h : baseline === "top" ? y : y - h / 2;
+  return { x0, y0, x1: x0 + w, y1: y0 + h };
+}
+
+/**
+ * Decides which labels are drawn. Status warnings and node markers are obstacles. Node labels are placed first in priority
+ * order (plant, hub, supply, compressor), then segment labels (only at zoom >= `minZoom` when it is not null). A label that
+ * would overlap one already placed is moved (nodes: to another corner of the marker; segments: along the line) or hidden if no
+ * spot is free. `project` maps map coordinates to screen pixels.
+ */
+export function placeLabels(scene: Scene, o: { zoom: number; project: (p: Pt) => Pt; minZoom: number | null }): PlacedLabels {
+  const taken: Box[] = [];
+  const markers: Box[] = scene.nodes.map((n) => { const [x, y] = o.project(n.position); const r = n.radius + 2; return { x0: x - r, y0: y - r, x1: x + r, y1: y + r }; });
+  for (const p of scene.pipes) if (p.status !== "normal") taken.push(textBox(o.project(p.mid), [0, -14], p.status === "outage" ? "OUTAGE" : `RESTRICTED ${fmtNum(p.limit)}`, 12, "middle", "center"));
+
+  const nodes: LabelItem[] = [];
+  for (const n of [...scene.nodes].sort((a, b) => (NODE_LABEL_PRIORITY[b.kind] ?? 1) - (NODE_LABEL_PRIORITY[a.kind] ?? 1))) {
+    const text = shortName(n.name), pos = o.project(n.position);
+    for (const t of NODE_TRIES) {
+      const box = textBox(pos, t.offset, text, 12, t.anchor, t.baseline);
+      if (taken.some((b) => hit(b, box)) || markers.some((b) => hit(b, box))) continue;
+      taken.push(box);
+      nodes.push({ id: n.id, text, position: n.position, offset: t.offset, anchor: t.anchor, baseline: t.baseline, size: 12, color: COLORS.label });
+      break;
+    }
+  }
+
+  const segments: LabelItem[] = [];
+  if (o.minZoom === null || o.zoom >= o.minZoom) {
+    for (const p of scene.pipes) {
+      const text = shortName(p.name);
+      for (const t of SEG_TRIES) {
+        const pos = pointAlong(p.path, t), box = textBox(o.project(pos), [0, 16], text, 11, "middle", "center");
+        if (taken.some((b) => hit(b, box)) || markers.some((b) => hit(b, box))) continue;
+        taken.push(box);
+        segments.push({ id: p.id, text, position: pos, offset: [0, 16], anchor: "middle", baseline: "center", size: 11, color: COLORS.labelMuted });
+        break;
+      }
+    }
+  }
+  return { nodes, segments };
+}

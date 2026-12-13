@@ -46,7 +46,10 @@ const check = (ok, m) => { console.log((ok ? "PASS: " : "FAIL: ") + m); if (!ok)
   await page.locator('[data-seg="MAIN_S"]').first().dispatchEvent("click");
   await page.locator(".gx-inspector").waitFor();
   check(await page.locator(".gx-inspector").isVisible(), "gas-ops: clicking a pipeline segment opens the inspector");
+  // Speed lives in the More menu below 1600 px.
+  await page.getByRole("button", { name: /^More/ }).click();
   await page.getByRole("radio", { name: "4×" }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /Replay|Guided|Play/ }).first().click();
   let ended = true;
   try {

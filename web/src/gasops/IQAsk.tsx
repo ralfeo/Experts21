@@ -3,7 +3,7 @@
 // APP_PASSWORD gate, and the Anthropic key stays server-side. Agents get the engine's numbers as context and
 // are told not to recompute them; this component never computes money or volumes itself.
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { AuthError, fetchConfig, runStep } from "../api";
+import { ASK_OFFLINE, AuthError, fetchConfig, runStep } from "../api";
 import { Markdown } from "../components";
 import type { AppConfig } from "../types";
 import { AgentAvatar, type AvatarState } from "./Avatars";
@@ -52,7 +52,7 @@ export function IQAsk({ context, onStateChange }: IQAskProps) {
 
   useEffect(() => {
     emit("idle");
-    fetchConfig().then(setConfig).catch((e) => { setConfigError(`Could not reach the server functions: ${(e as Error).message}`); emit("alert"); });
+    fetchConfig().then(setConfig).catch((e) => { setConfigError(e instanceof AuthError ? "This site needs the app password. Sign in on the Expert Chat page first, then ask again." : ASK_OFFLINE); emit("alert"); });
     return () => ctrl.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -99,7 +99,7 @@ export function IQAsk({ context, onStateChange }: IQAskProps) {
           Netlify environment variables and redeploy. The simulation itself works without it.
         </p>
       )}
-      {configError && <p className="gx-answer err" role="alert">{configError}</p>}
+      {configError && <p className="gx-answer err" role="status">{configError}</p>}
 
       <div className="gx-avatars" role="radiogroup" aria-label="Expert to ask">
         {IQ_EXPERTS.map((x) => (

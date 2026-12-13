@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import SiteNav, { ROUTES, type RouteId, routeFromHash } from "./pages/SiteNav";
 import { PageTransition } from "./ui/PageTransition";
+import IosInstallHint from "./ui/IosInstallHint";
 import "./styles.css";
 import "./pages/pages.css";
 
@@ -46,11 +47,12 @@ function Root() {
   const own = r === "gas-ops"; // the control center's command bar carries the same links
   const fallback = <div className="gx-loading" role="status">Loading…</div>;
   const content = <PageTransition routeKey={r}><Suspense fallback={fallback}><Page id={r} /></Suspense></PageTransition>;
-  if (hero || own) return <div className="site-shell">{<main ref={main} id="site-main" tabIndex={-1} className="site-main fill">{content}</main>}</div>;
+  if (hero || own) return <div className="site-shell">{<main ref={main} id="site-main" tabIndex={-1} className="site-main fill">{content}</main>}<IosInstallHint /></div>;
   return (
     <div className="site-shell">
       <SiteNav current={r} />
       <main ref={main} id="site-main" tabIndex={-1} className={`site-main ${r === "how-it-works" || r === "resources" ? "page" : r === "chat" ? "fill" : ""}`}>{content}</main>
+      <IosInstallHint />
     </div>
   );
 }
