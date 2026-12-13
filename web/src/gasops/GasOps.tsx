@@ -1,56 +1,150 @@
-// EnergyIQ Gas Operations prototype: one centralized simulation state shared by the map, the animation,
-// the trading desk, the scheduling desk, the gas-day timeline, the financial results and the AI agents.
+// EnergyIQ Gas Operations control center. One centralized simulation state drives the map, the flow animation, the
+// trading and scheduling desks, the gas-day timeline, the alerts, the financial results and the AI agents.
 // All operational and financial numbers come from the deterministic engine in ../sim/engine.ts.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { fetchConfig, runStep } from "../api";
-import { Markdown } from "../components";
+// Layout: map-first. Command bar (top), left dock (timeline, alerts), right accordion dock (trading, scheduling, results,
+// ask an expert), event log (bottom). Phone: map on top and a bottom tab bar with a sheet. Spec: docs/digital-twin/spec-control-center-ux.md.
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ALTERNATIVE_ROUTE, CONSTRAINED_SEGMENT, DEFAULT_ASSUMPTIONS, JOURNEY, PRIMARY_ROUTE, SimError,
-  applyConstraint, closeGasDay, confirmSchedules, constraintScenario, createScenario, evaluateRoute, firmLimit,
-  nodeName, nominate, purchase, routeById, routeRate, summarize, utilityUsage,
+  ALTERNATIVE_ROUTE, JOURNEY, SCENARIOS, SimError, createScenario, evaluateRoute, operationalAlerts, scenarioById, summarize,
 } from "../sim/engine.ts";
-import type { Assumptions, NaesbCycle, RouteEvaluation, Segment, SimState } from "../sim/types.ts";
-import type { AppConfig } from "../types";
-import { GIS_SIZE, NET_SIZE, type Pt, type ViewMode, gulfLabel, midpoint, nodePoint, pointAt, segmentPoints, statePaths, toPath } from "./geo";
-import "./gasops.css";
+import type { Assumptions, OperationalAlert, SimState } from "../sim/types.ts";
+import "./gasops.css"; // must load before ControlMap's controlmap.css so the map overrides win
+import ControlMap from "./ControlMap";
+import { IQOrb, type OrbState } from "./IQCompanion";
+import { MapView, SegmentsTable } from "./MapViews";
+import { AlertsPanel, type RailItem, SEVERITY, type Toast, Toasts, unackCount, unackCritical } from "./alerts";
+import {
+  type Bp, PANEL_TITLES, type PanelId, type Prefs, RIGHT_PANELS, type RightPanel, SPEEDS, clearPrefs, defaultPrefs, isRightPanel, loadPrefs, savePrefs, useBreakpoint,
+} from "./layout";
+import { Kpis, Log, type UiLog, Results, SchedulingDesk, SegmentDetails, TradingDesk, fmt, simContext } from "./panels";
+import { IQAsk } from "./IQAsk";
+import DEFAULT_A from "./defaults";
 
-const fmt = (n: number) => n.toLocaleString("en-US");
-const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
-const price = (n: number) => `$${n.toFixed(2)}`;
-type Tab = "trading" | "scheduling" | "segment" | "results" | "assumptions" | "agents";
-const SPEEDS = [0.5, 1, 2, 4];
-const prefersReducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const PANEL_ORDER: PanelId[] = ["timeline", "alerts", "trading", "scheduling", "results", "ask"];
+const RAIL_ICON: Record<PanelId, string> = { timeline: "⏱", alerts: "▲", trading: "⇄", scheduling: "▤", results: "$", ask: "✦" };
 
 export default function GasOps() {
-  const [assumptions, setAssumptions] = useState<Assumptions>(DEFAULT_ASSUMPTIONS);
-  const [sim, setSim] = useState<SimState>(() => createScenario(DEFAULT_ASSUMPTIONS));
-  const [cursor, setCursor] = useState(0); // next action of the guided scenario
+  const bp = useBreakpoint();
+  const desktop = bp === "xl" || bp === "wide" || bp === "laptop";
+  const [prefs, setPrefsRaw] = useState<Prefs>(loadPrefs);
+  const setPrefs = useCallback((fn: (p: Prefs) => Prefs) => setPrefsRaw(fn), []);
+  useEffect(() => { savePrefs(prefs); }, [prefs]);
+
+  const [assumptions, setAssumptions] = useState<Assumptions>(DEFAULT_A);
+  const [scenarioId, setScenarioId] = useState(SCENARIOS[0].id);
+  const scenarioDef = useMemo(() => scenarioById(scenarioId), [scenarioId]);
+  const scenario = scenarioDef.actions;
+  const [sim, setSim] = useState<SimState>(() => createScenario(DEFAULT_A));
+  const [cursor, setCursor] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const [animate, setAnimate] = useState(() => !prefersReducedMotion());
-  const [view, setView] = useState<ViewMode>("gis");
-  const [layers, setLayers] = useState({ labels: true, capacity: true, particles: true, states: true });
-  const [tab, setTab] = useState<Tab>("trading");
+  const [pausedByCritical, setPausedByCritical] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [inspector, setInspector] = useState(false);
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [auto, setAuto] = useState<{ right: RightPanel | null } | null>(null); // transient guided-play panel opening (never saved)
+  const [overlay, setOverlay] = useState<PanelId | null>(null); // tablet drawer / phone sheet
+  const [sheetFull, setSheetFull] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [askBusy, setAskBusy] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
+  const [fx, setFx] = useState(0);
 
   const summary = useMemo(() => summarize(sim), [sim]);
   const evaluations = useMemo(() => sim.network.routes.map((r) => evaluateRoute(sim, r.id)), [sim]);
-  const scenario = useMemo(() => constraintScenario(), []);
+  const alerts = useMemo(() => operationalAlerts(sim), [sim]);
+  const clock = JOURNEY[sim.step - 1].clock;
 
+  // ---------------- announcements: one polite and one assertive live region ----------------
+  const [polite, setPolite] = useState({ t: "", n: 0 });
+  const [assertive, setAssertive] = useState({ t: "", n: 0 });
+  const lastCritical = useRef(0);
+  const sayPolite = useCallback((t: string) => setPolite((p) => ({ t, n: p.n + 1 })), []);
+  const sayCritical = useCallback((t: string) => {
+    const now = Date.now();
+    if (now - lastCritical.current < 10_000) { sayPolite(t); return; } // at most one assertive announcement per 10 s
+    lastCritical.current = now; setAssertive((p) => ({ t, n: p.n + 1 }));
+  }, [sayPolite]);
+
+  // ---------------- alert rail (UI state only: seen, acknowledged, resolved) ----------------
+  const [rail, setRail] = useState<Record<string, RailItem>>({});
+  const [uiLog, setUiLog] = useState<UiLog[]>([]);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const seen = useRef(new Set<string>());
+  const handledCritical = useRef(new Set<string>());
+  const items = useMemo(() => Object.values(rail), [rail]);
+  const critical = useMemo(() => unackCritical(items), [items]);
+  const unacked = unackCount(items);
+
+  useEffect(() => {
+    setRail((prev) => {
+      const next = { ...prev }; let changed = false;
+      const cur = new Set(alerts.map((a) => a.id));
+      for (const a of alerts) {
+        const p = next[a.id];
+        if (!p) { next[a.id] = { alert: a, firstClock: clock }; changed = true; }
+        else if (p.resolvedClock || JSON.stringify(p.alert) !== JSON.stringify(a)) { next[a.id] = { ...p, alert: a, resolvedClock: undefined }; changed = true; }
+      }
+      for (const [id, it] of Object.entries(next)) if (!cur.has(id) && !it.resolvedClock) { next[id] = { ...it, resolvedClock: clock }; changed = true; }
+      return changed ? next : prev;
+    });
+  }, [alerts, clock]);
+
+  const viewSegment = useCallback((id: string) => { setSelected(id); setInspector(true); }, []);
+  // New alerts: toast (info, watch, warning), assertive announcement and focus on the segment (critical).
+  useEffect(() => {
+    for (const a of alerts) {
+      if (seen.current.has(a.id)) continue;
+      seen.current.add(a.id);
+      if (a.severity === "critical") {
+        sayCritical(`Critical alert: ${a.title}`);
+        setFx((n) => n + 1);
+        if (a.segmentIds[0]) viewSegment(a.segmentIds[0]);
+      } else {
+        sayPolite(`${SEVERITY[a.severity].label}: ${a.title}`);
+        setToasts((t) => [...t, { id: a.id, severity: a.severity, title: a.title }]);
+      }
+    }
+  }, [alerts, sayCritical, sayPolite, viewSegment]);
+
+  // Guided play pauses on a new critical alert until it is acknowledged (or the user resumes).
+  useEffect(() => {
+    for (const i of critical) {
+      if (handledCritical.current.has(i.alert.id)) continue;
+      handledCritical.current.add(i.alert.id);
+      if (playing) { setPlaying(false); setPausedByCritical(true); }
+    }
+  }, [critical, playing]);
+
+  const ackFocus = useRef(false);
+  const ack = useCallback((id: string) => {
+    setRail((r) => (r[id] ? { ...r, [id]: { ...r[id], ackClock: clock } } : r));
+    setUiLog((l) => [...l, { at: sim.log.length, clock, message: `Alert acknowledged: ${rail[id]?.alert.title ?? id}` }]);
+    sayPolite("Alert acknowledged");
+    ackFocus.current = true;
+  }, [clock, rail, sim.log.length, sayPolite]);
+  useEffect(() => { // after Acknowledge, focus moves to the next unacknowledged item
+    if (!ackFocus.current) return;
+    ackFocus.current = false;
+    const next = document.querySelector<HTMLElement>(".gx-rail .gx-alert-item:not(.acked):not(.resolved) button.ack");
+    (next ?? document.getElementById("gx-alerts-head"))?.focus();
+  }, [rail]);
+  useEffect(() => { if (pausedByCritical && critical.length === 0) { setPausedByCritical(false); setPlaying(true); } }, [pausedByCritical, critical.length]);
+  const resume = () => { critical.forEach((i) => ack(i.alert.id)); setPausedByCritical(false); setPlaying(true); };
+
+  // ---------------- simulation actions ----------------
   const act = useCallback((fn: (s: SimState) => SimState) => {
     setSim((s) => {
       try { const n = fn(s); setError(""); return n; }
       catch (e) { setError(e instanceof SimError ? e.message : String(e)); return s; }
     });
   }, []);
-
-  const reset = useCallback((a: Assumptions = assumptions) => {
-    setPlaying(false); setCursor(0); setSelected(null); setSelectedRoute(null); setError("");
+  const reset = useCallback((a: Assumptions = assumptions, id: string = scenarioId) => {
+    setPlaying(false); setPausedByCritical(false); setCursor(0); setSelected(null); setInspector(false); setSelectedRoute(null); setError(""); setAuto(null);
+    setRail({}); setToasts([]); setUiLog([]); seen.current.clear(); handledCritical.current.clear(); setCelebrate(false);
     try { setSim(createScenario(a)); } catch (e) { setError((e as Error).message); }
-  }, [assumptions]);
-
+    void id;
+  }, [assumptions, scenarioId]);
   const stepGuided = useCallback(() => {
     setCursor((c) => {
       if (c >= scenario.length) { setPlaying(false); return c; }
@@ -58,521 +152,418 @@ export default function GasOps() {
       return c + 1;
     });
   }, [act, scenario]);
+  const play = useCallback(() => setPlaying((p) => !p), []);
+  const replay = useCallback(() => { reset(); setTimeout(() => setPlaying(true), 50); }, [reset]);
+  const changeScenario = (id: string) => { setScenarioId(id); reset(assumptions, id); };
 
   // Guided autoplay: one scenario action per beat. Speed changes the pace of the demo, not physical transport time.
   useEffect(() => {
     if (!playing) return;
     if (cursor >= scenario.length) { setPlaying(false); return; }
-    const t = setTimeout(stepGuided, 2200 / speed);
+    const t = setTimeout(stepGuided, 2200 / prefs.speed);
     return () => clearTimeout(t);
-  }, [playing, cursor, speed, stepGuided, scenario.length]);
+  }, [playing, cursor, prefs.speed, stepGuided, scenario.length]);
 
-  // Follow the story in the side panel while the guided scenario plays.
+  // Guided play drives the right dock (spec §5); alternative route is highlighted while the replacement is arranged.
   useEffect(() => {
     if (!playing) return;
-    if (sim.step <= 4 || sim.step === 11) setTab("trading");
-    else if (sim.step <= 12) setTab("scheduling");
-    else setTab("results");
-    if (sim.step === 9) setSelected(CONSTRAINED_SEGMENT);
+    const right: RightPanel | null = sim.step <= 1 ? null : sim.step <= 4 || sim.step === 11 ? "trading" : sim.step <= 12 ? "scheduling" : "results";
+    setAuto({ right });
     if (sim.step >= 10 && sim.step <= 12) setSelectedRoute(ALTERNATIVE_ROUTE);
-  }, [sim.step, playing]);
+    if (sim.step === 13) setPrefs((p) => p);
+  }, [sim.step, playing, setPrefs]);
+  useEffect(() => { if (!selected) setInspector(false); }, [selected]);
 
-  const current = JOURNEY[sim.step - 1];
+  // Step changes are announced once through the polite region; the clock itself is not live.
+  const firstStep = useRef(true);
+  useEffect(() => {
+    if (firstStep.current) { firstStep.current = false; return; }
+    sayPolite(`Step ${sim.step} of 13: ${JOURNEY[sim.step - 1].title}`);
+  }, [sim.step, sayPolite]);
+
+  // IQ orb states: alert on a constraint, celebrating once on a clean close, thinking while an expert answers.
+  const constrained = !sim.dayClosed && sim.network.segments.some((s) => s.status !== "normal");
+  const clean = sim.dayClosed && summary.shortfall === 0 && summary.imbalance === 0;
+  useEffect(() => {
+    if (!clean) return;
+    setCelebrate(true);
+    const t = setTimeout(() => setCelebrate(false), 2500);
+    return () => clearTimeout(t);
+  }, [clean]);
+  const orbState: OrbState = askBusy ? "thinking" : critical.length > 0 || constrained ? "alert" : celebrate ? "celebrating" : "idle";
+
+  // ---------------- panel opening (desktop docks, tablet drawer, phone sheet) ----------------
+  const forceAlerts = desktop && critical.length > 0;
+  const leftEff = forceAlerts || (prefs.leftDock && !(bp === "laptop" && prefs.rightDock));
+  const rightPanelEff: RightPanel | null = auto && playing ? auto.right : prefs.right;
+  const rightEff = (prefs.rightDock || (playing && auto?.right != null)) && !(bp === "laptop" && forceAlerts);
+  const timelineOpen = prefs.sections.timeline, alertsOpen = prefs.sections.alerts || forceAlerts;
+
+  const openPanel = useCallback((id: PanelId, toggle = true) => {
+    setAuto(null);
+    if (!desktop) { setOverlay((o) => (toggle && o === id ? null : id)); setSheetFull(false); return; }
+    setPrefs((p) => {
+      const n = { ...p, sections: { ...p.sections } };
+      if (isRightPanel(id)) {
+        const same = p.rightDock && p.right === id;
+        n.rightDock = toggle && same ? true : true; n.right = toggle && same ? null : id;
+        if (bp === "laptop") n.leftDock = false;
+      } else {
+        const wasOpen = p.leftDock && p.sections[id];
+        n.leftDock = true; n.sections[id] = toggle && wasOpen ? false : true;
+        if (!n.sections.timeline && !n.sections.alerts) n.leftDock = false;
+        if (bp === "laptop") n.rightDock = false;
+      }
+      return n;
+    });
+  }, [desktop, bp, setPrefs]);
+
+  // ---------------- keyboard shortcuts (chords only) ----------------
+  const kb = useRef({ playing: false, hasInspector: false, overlay: null as PanelId | null, sheetFull: false, help: false, shortcuts: true });
+  kb.current = { playing, hasInspector: inspector, overlay, sheetFull, help, shortcuts: prefs.shortcuts };
+  const lastFocus = useRef<HTMLElement | null>(null);
+  const closeInspector = useCallback(() => { setInspector(false); lastFocus.current?.focus(); }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = kb.current;
+      if (e.key === "Escape") {
+        if (k.help) { setHelp(false); return; }
+        if (k.sheetFull) { setSheetFull(false); return; }
+        if (k.overlay) { setOverlay(null); return; }
+        if (k.hasInspector) { closeInspector(); }
+        return;
+      }
+      if (e.key === "F6") {
+        const regions = [...document.querySelectorAll<HTMLElement>("[data-region]")].filter((r) => r.offsetParent !== null);
+        if (!regions.length) return;
+        e.preventDefault();
+        const i = regions.findIndex((r) => r.contains(document.activeElement));
+        regions[(i + (e.shiftKey ? -1 : 1) + regions.length) % regions.length].focus();
+        return;
+      }
+      if (!e.altKey || e.ctrlKey || e.metaKey || !k.shortcuts) return;
+      const digit = /^Digit([0-6])$/.exec(e.code);
+      if (digit) {
+        e.preventDefault();
+        if (digit[1] === "0") document.querySelector<HTMLElement>("[data-region='map']")?.focus();
+        else openPanel(PANEL_ORDER[Number(digit[1]) - 1]);
+      } else if (e.code === "KeyP") { e.preventDefault(); play(); }
+      else if (e.code === "Period") { e.preventDefault(); if (!k.playing) stepGuided(); }
+      else if (e.code === "KeyR") { e.preventDefault(); replay(); }
+      else if (e.code === "KeyT") { e.preventDefault(); setPrefs((p) => ({ ...p, table: !p.table })); }
+      else if (e.code === "Slash") { e.preventDefault(); setHelp(true); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [openPanel, play, replay, stepGuided, closeInspector, setPrefs]);
+
+  // ---------------- panel content ----------------
+  const onMapSelect = useCallback((id: string) => { lastFocus.current = document.activeElement as HTMLElement; setSelected(id); setInspector(true); }, []);
   const day = sim.clockMinutes >= 48 * 60 ? "D+1" : sim.clockMinutes >= 24 * 60 ? "D" : "D-1";
-
-  return (
-    <div className="gx">
-      <header className="gx-top">
-        <a className="gx-brand" href="#/" aria-label="Back to the Expert Chat">
-          <Orb />
-          <span><span className="gx-word">Energy<b>IQ</b></span><small>Gas Operations Digital Twin · Prototype</small></span>
-        </a>
-        <span className="gx-badge" title="All operational quantities, prices and contracts are hypothetical. Not connected to any utility or pipeline system.">HYPOTHETICAL SIMULATION · No real trades or nominations</span>
-        <a className="gx-link" href="#/">Expert Chat →</a>
-      </header>
-
-      <div className="gx-body">
-        <aside className="gx-left" aria-label="Gas day timeline">
-          <div className="gx-clock" aria-live="polite">
-            <div className="gx-clock-time">{current.clock}<small> CCT</small></div>
-            <div className="gx-clock-sub">Simulated gas-day clock · gas day D runs 9:00 a.m.–9:00 a.m. CCT · now on {day}</div>
-          </div>
-          <div className="gx-controls" role="group" aria-label="Scenario controls">
-            <button className="gx-btn primary" onClick={() => setPlaying((p) => !p)} disabled={cursor >= scenario.length}>{playing ? "❚❚ Pause" : cursor ? "▶ Resume" : "▶ Play scenario"}</button>
-            <button className="gx-btn" onClick={stepGuided} disabled={playing || cursor >= scenario.length}>Step ›</button>
-            <button className="gx-btn" onClick={() => reset()}>Reset</button>
-            <button className="gx-btn" onClick={() => { reset(); setTimeout(() => setPlaying(true), 50); }}>↻ Replay</button>
-          </div>
-          {cursor < scenario.length && <div className="gx-next">Guided scenario, next: {scenario[cursor].label}</div>}
-          <div className="gx-speed">
-            <span>Animation speed</span>
-            {SPEEDS.map((s) => <button key={s} className={`gx-pill ${speed === s ? "on" : ""}`} aria-pressed={speed === s} onClick={() => setSpeed(s)}>{s}×</button>)}
-            <button className={`gx-pill ${animate ? "on" : ""}`} aria-pressed={animate} onClick={() => setAnimate((a) => !a)}>{animate ? "Flow on" : "Flow paused"}</button>
-          </div>
-          <p className="gx-fine">Speed changes only the visualization and demo pace. Real gas moves at roughly walking-to-highway speeds and pipelines schedule a daily quantity; physical transit time is not modeled. Particles show scheduled flow, not tracked molecules.</p>
+  const viewAlert = (a: OperationalAlert) => { if (a.segmentIds[0]) onMapSelect(a.segmentIds[0]); };
+  const panel = (id: PanelId): ReactNode => {
+    switch (id) {
+      case "timeline": return (
+        <div>
+          <p className="gx-scn"><b>{scenarioDef.title}</b><br />{scenarioDef.description}</p>
+          <details className="gx-more"><summary>Scenario assumptions</summary><ul className="gx-excl">{scenarioDef.assumptions.map((a) => <li key={a}>{a}</li>)}</ul></details>
+          <p className="gx-clock-sub">Simulated gas-day clock, now on {day}. Gas day D runs 9:00 a.m. to 9:00 a.m. CCT.</p>
+          {cursor < scenario.length && <p className="gx-next">Guided scenario, next: {scenario[cursor].label}</p>}
           <ol className="gx-steps">
             {JOURNEY.map((j) => (
               <li key={j.step} className={j.step < sim.step ? "done" : j.step === sim.step ? "now" : ""} aria-current={j.step === sim.step ? "step" : undefined}>
-                <span className="n">{j.step}</span>
-                <span><b>{j.title}</b><small>{j.clock} · {j.actor}</small></span>
+                <span className="n">{j.step}</span><span><b>{j.title}</b><small>{j.clock} · {j.actor}</small></span>
               </li>
             ))}
           </ol>
-        </aside>
+          <p className="gx-fine">Speed changes only the visualization and demo pace. Real gas moves at roughly walking-to-highway speeds and pipelines schedule a daily quantity; physical transit time is not modeled. Particles show scheduled flow, not tracked molecules.</p>
+          {bp === "phone" && <><h3>Event log</h3><Log sim={sim} ui={uiLog} /></>}
+        </div>
+      );
+      case "alerts": return <AlertsPanel items={items} onAck={ack} onView={viewAlert} />;
+      case "trading": return <TradingDesk sim={sim} act={act} />;
+      case "scheduling": return <SchedulingDesk sim={sim} act={act} evaluations={evaluations} selectedRoute={selectedRoute} setSelectedRoute={setSelectedRoute} />;
+      case "results": return <Results sim={sim} assumptions={assumptions} onApply={(a) => { setAssumptions(a); reset(a); }} />;
+      case "ask": return <IQAsk context={simContext(sim)} onStateChange={(s) => setAskBusy(s === "thinking")} />;
+    }
+  };
+  const badgeOf = (id: PanelId) => (id === "alerts" ? unacked : 0);
 
-        <main className="gx-center">
+  // ---------------- command bar ----------------
+  const full = bp === "xl" || bp === "wide", mid = full || bp === "laptop";
+  const toggleLayer = (k: keyof Prefs["layers"]) => setPrefs((p) => ({ ...p, layers: { ...p.layers, [k]: !p.layers[k] } }));
+  const layerChecks = (Object.keys(prefs.layers) as (keyof Prefs["layers"])[]).map((k) => (
+    <label key={k} className="gx-check"><input type="checkbox" checked={prefs.layers[k]} onChange={() => toggleLayer(k)} /> {k}</label>
+  ));
+  const scenarioSel = (
+    <label className="gx-sel"><span className="gx-sr">Scenario</span>
+      <select value={scenarioId} onChange={(e) => changeScenario(e.target.value)} aria-label="Scenario">{SCENARIOS.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select>
+    </label>
+  );
+  const speedGroup = (
+    <div className="gx-speed" role="radiogroup" aria-label="Animation speed (not transport time)">
+      {SPEEDS.map((s) => <button key={s} role="radio" aria-checked={prefs.speed === s} className={`gx-pill ${prefs.speed === s ? "on" : ""}`} onClick={() => setPrefs((p) => ({ ...p, speed: s }))}>{s}×</button>)}
+      <button className={`gx-pill ${prefs.animate ? "on" : ""}`} aria-pressed={prefs.animate} onClick={() => setPrefs((p) => ({ ...p, animate: !p.animate }))}>{prefs.animate ? "Flow on" : "Flow paused"}</button>
+    </div>
+  );
+  const viewToggle = (
+    <div className="gx-seg2" role="group" aria-label="Map view">
+      <button className={`gx-pill ${prefs.view === "gis" ? "on" : ""}`} aria-pressed={prefs.view === "gis"} onClick={() => setPrefs((p) => ({ ...p, view: "gis" }))}>GIS view</button>
+      <button className={`gx-pill ${prefs.view === "network" ? "on" : ""}`} aria-pressed={prefs.view === "network"} onClick={() => setPrefs((p) => ({ ...p, view: "network" }))}>Operational network</button>
+    </div>
+  );
+  const links = (
+    <>
+      <a className="gx-link" href="#/chat">Expert Chat</a>
+      <a className="gx-link" href="#/studio">Studio</a>
+      <a className="gx-link" href="#/how-it-works">How it works</a>
+      <a className="gx-link" href="#/resources">Resources</a>
+    </>
+  );
+  const moreMenu = (
+    <Popover label="More" buttonLabel="More ⋯" align="right">
+      {!mid && <div className="gx-pop-row">{scenarioSel}</div>}
+      {bp === "phone" && <div className="gx-pop-row"><button className="gx-btn" onClick={stepGuided} disabled={playing || cursor >= scenario.length}>Step ›</button><button className="gx-btn" onClick={replay}>↻ Replay</button></div>}
+      {!mid && <div className="gx-pop-row">{viewToggle}</div>}
+      {!full && <div className="gx-pop-row">{speedGroup}</div>}
+      {!full && <div className="gx-pop-row" role="group" aria-label="Layers">{layerChecks}</div>}
+      <div className="gx-pop-links">{links}</div>
+      <div className="gx-pop-row">
+        <button className="gx-btn" onClick={() => reset()}>Reset simulation</button>
+        <button className="gx-btn" onClick={() => { clearPrefs(); setPrefsRaw(defaultPrefs()); setOverlay(null); }}>Reset layout</button>
+        <button className="gx-btn" onClick={() => setHelp(true)}>Keyboard shortcuts</button>
+      </div>
+    </Popover>
+  );
+  const playBtn = <button className="gx-btn primary" onClick={play} disabled={cursor >= scenario.length && !playing} aria-pressed={playing}>{playing ? "❚❚ Pause" : cursor ? "▶ Resume" : "▶ Play"}</button>;
+
+  const dockOpenLeft = leftEff, dockOpenRight = rightEff;
+
+  return (
+    <div className="gx" data-bp={bp} data-left={dockOpenLeft ? "open" : "rail"} data-right={dockOpenRight ? "open" : "rail"}>
+      <a className="gx-skip" href="#gx-main" onClick={(e) => { e.preventDefault(); document.querySelector<HTMLElement>("[data-region='map']")?.focus(); }}>Skip to the map</a>
+      <header className="gx-top" data-region="bar" tabIndex={-1}>
+        <a className="gx-brand" href="#/" aria-label="EnergyIQ home"><span className="gx-word">Energy<b>IQ</b></span>{bp === "xl" && <small>Gas Operations</small>}</a>
+        <IQOrb size={32} state={orbState} onClick={() => openPanel("ask", false)} label={`IQ companion, ${orbState}. Open Ask an expert`} />
+        <div className="gx-clockbar"><span className="gx-clock-time" aria-label={`Simulated clock ${clock} CCT`}>{clock}<small> CCT</small></span><small>simulated</small></div>
+        {mid && scenarioSel}
+        <div className="gx-transport" role="group" aria-label="Scenario controls">
+          {playBtn}
+          {bp !== "phone" && <><button className="gx-btn" onClick={stepGuided} disabled={playing || cursor >= scenario.length}>Step ›</button>
+            <button className="gx-btn" onClick={replay}>↻ Replay</button></>}
+        </div>
+        {full && speedGroup}
+        {mid && viewToggle}
+        {full && <Popover label="Layers" buttonLabel="Layers"><div className="gx-pop-row" role="group" aria-label="Layers">{layerChecks}</div></Popover>}
+        <span className="gx-badge" title="All operational quantities, prices and contracts are hypothetical. Not connected to any utility or pipeline system. No real trades or nominations.">HYPOTHETICAL SIMULATION</span>
+        <span className="gx-grow" />
+        {moreMenu}
+      </header>
+      {bp === "phone" && <div className="gx-strip" role="note">HYPOTHETICAL SIMULATION · No real trades or nominations</div>}
+
+      <div className="gx-body" id="gx-main">
+        {/* ---------- left dock ---------- */}
+        {bp !== "phone" && (
+          <aside className="gx-dock left" aria-label="Timeline and alerts" data-region="left" tabIndex={-1}>
+            {(dockOpenLeft && desktop) ? (
+              <>
+                <div className="gx-dockhead"><span>Gas day</span><button className="gx-x" aria-label="Collapse left dock" onClick={() => setPrefs((p) => ({ ...p, leftDock: false }))}>«</button></div>
+                <div className="gx-docklist">
+                  {(["timeline", "alerts"] as const).map((id) => (
+                    <Accordion key={id} id={id} title={PANEL_TITLES[id]} badge={badgeOf(id)} open={id === "timeline" ? timelineOpen : alertsOpen}
+                      onToggle={() => setPrefs((p) => ({ ...p, sections: { ...p.sections, [id]: !p.sections[id] } }))}>{panel(id)}</Accordion>
+                  ))}
+                </div>
+              </>
+            ) : <Rail panels={["timeline", "alerts"]} badge={badgeOf} active={overlay} onPick={(id) => openPanel(id, false)} expand={desktop ? () => setPrefs((p) => ({ ...p, leftDock: true, ...(bp === "laptop" ? { rightDock: false } : {}) })) : undefined} side="left" />}
+          </aside>
+        )}
+
+        {/* ---------- map ---------- */}
+        <main className={`gx-center ${bp === "phone" && overlay ? "sheet-open" : ""}`}>
           <Kpis sim={sim} summary={summary} />
-          <MapView sim={sim} view={view} setView={setView} layers={layers} setLayers={setLayers} speed={speed} animate={animate}
-            selected={selected} onSelect={(id) => { setSelected(id); setTab("segment"); }}
-            evaluations={evaluations} selectedRoute={selectedRoute} flows={summary.segmentFlows} />
+          <div className="gx-mapwrap" data-region="map" tabIndex={-1} aria-label="Map and table region">
+            {critical.length > 0 && (
+              <div className="gx-critical gx-fx-chip-in" role="group" aria-label="Critical alert">
+                <span className="sev"><span aria-hidden="true">{SEVERITY.critical.icon}</span> Critical</span>
+                <span className="tt">{critical[0].alert.title}{critical.length > 1 ? ` (+${critical.length - 1} more)` : ""}</span>
+                {critical[0].alert.segmentIds[0] && <button className="gx-btn small" onClick={() => viewAlert(critical[0].alert)}>View segment</button>}
+                <button className="gx-btn small primary" onClick={() => ack(critical[0].alert.id)}>Acknowledge</button>
+                {pausedByCritical && <button className="gx-btn small" onClick={resume}>Acknowledge all and resume</button>}
+                {pausedByCritical && <span className="gx-paused">Guided play paused on a critical alert.</span>}
+              </div>
+            )}
+            <div className="gx-mapstrip">
+              <span className="gx-honest" role="note">Animated particles show scheduled flow, not tracked molecules.</span>
+              <button className={`gx-pill ${prefs.table ? "on" : ""}`} aria-pressed={prefs.table} onClick={() => setPrefs((p) => ({ ...p, table: !p.table }))}>Table view</button>
+              <details className="gx-mapnotes"><summary>Map sources and assumptions</summary>
+                <p>[CONTEXT] Base map: US Census state boundaries (us-atlas, public domain). [HYPOTHETICAL] Pipeline names, routes, capacities, rights, suppliers and prices are illustrative, not real pipeline data. Animation speed is not physical transport time.</p>
+              </details>
+            </div>
+            <div className="gx-mapbody">
+              {prefs.table ? <SegmentsTable sim={sim} evaluations={evaluations} onInspect={onMapSelect} selected={selected} /> : (
+                <ControlMap sim={sim} view={prefs.view} setView={(v) => setPrefs((p) => ({ ...p, view: v }))} layers={prefs.layers}
+                  setLayers={(fn) => setPrefs((p) => ({ ...p, layers: fn(p.layers) }))} speed={prefs.speed} animate={prefs.animate}
+                  selected={selected} onSelect={onMapSelect} evaluations={evaluations} selectedRoute={selectedRoute} flows={summary.segmentFlows}
+                  fallback={<MapView sim={sim} view={prefs.view} layers={prefs.layers} speed={prefs.speed} animate={prefs.animate} selected={selected}
+                    onSelect={onMapSelect} evaluations={evaluations} selectedRoute={selectedRoute} flows={summary.segmentFlows} />} />
+              )}
+              {fx > 0 && <div key={fx} className="gx-fx-vignette" aria-hidden="true" />}
+              {inspector && selected && <Inspector sim={sim} id={selected} flows={summary.segmentFlows} onClose={closeInspector} />}
+              <Toasts toasts={toasts} dismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))}
+                view={(id) => { setToasts((t) => t.filter((x) => x.id !== id)); const a = alerts.find((x) => x.id === id); if (a?.segmentIds[0]) onMapSelect(a.segmentIds[0]); else openPanel("alerts", false); }} />
+            </div>
+          </div>
           {error && <div className="gx-error" role="alert">{error}</div>}
-          <Log sim={sim} />
+          {bp !== "phone" && <EventBar sim={sim} ui={uiLog} open={prefs.logOpen} toggle={() => setPrefs((p) => ({ ...p, logOpen: !p.logOpen }))} />}
+          {bp === "phone" && overlay && (
+            <section className={`gx-sheet ${sheetFull ? "full" : ""}`} role={sheetFull ? "dialog" : "region"} aria-modal={sheetFull || undefined} aria-label={PANEL_TITLES[overlay]} data-region="sheet" tabIndex={-1}>
+              <div className="gx-sheethead"><h2>{PANEL_TITLES[overlay]}</h2>
+                <button className="gx-btn small" onClick={() => setSheetFull((f) => !f)} aria-pressed={sheetFull}>{sheetFull ? "Half" : "Full"}</button>
+                <button className="gx-btn small" onClick={() => { setOverlay(null); setSheetFull(false); }}>Close</button></div>
+              <div className="gx-sheetbody">{panel(overlay)}</div>
+            </section>
+          )}
         </main>
 
-        <aside className="gx-right" aria-label="Desks and details">
-          <nav className="gx-tabs" role="tablist">
-            {([["trading", "Trading desk"], ["scheduling", "Scheduling desk"], ["segment", "Segment"], ["results", "Day results"], ["agents", "Ask an expert"], ["assumptions", "Assumptions"]] as [Tab, string][]).map(([id, label]) => (
-              <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
-            ))}
-          </nav>
-          <div className="gx-panel">
-            {tab === "trading" && <TradingDesk sim={sim} act={act} />}
-            {tab === "scheduling" && <SchedulingDesk sim={sim} act={act} evaluations={evaluations} selectedRoute={selectedRoute} setSelectedRoute={setSelectedRoute} />}
-            {tab === "segment" && <SegmentPanel sim={sim} id={selected} flows={summary.segmentFlows} />}
-            {tab === "results" && <Results sim={sim} />}
-            {tab === "agents" && <AskExpert sim={sim} />}
-            {tab === "assumptions" && <AssumptionsPanel value={assumptions} onApply={(a) => { setAssumptions(a); reset(a); }} />}
-          </div>
-        </aside>
+        {/* ---------- right dock ---------- */}
+        {bp !== "phone" && (
+          <aside className="gx-dock right" aria-label="Desks and results" data-region="right" tabIndex={-1}>
+            {(dockOpenRight && desktop) ? (
+              <>
+                <div className="gx-dockhead"><span>Desks</span><button className="gx-x" aria-label="Collapse right dock" onClick={() => setPrefs((p) => ({ ...p, rightDock: false }))}>»</button></div>
+                <div className="gx-docklist">
+                  {RIGHT_PANELS.map((id) => (
+                    <Accordion key={id} id={id} title={PANEL_TITLES[id]} badge={0} open={rightPanelEff === id}
+                      onToggle={() => { setAuto(null); setPrefs((p) => ({ ...p, right: (auto && playing ? auto.right : p.right) === id ? null : id })); }}>{panel(id)}</Accordion>
+                  ))}
+                </div>
+              </>
+            ) : <Rail panels={RIGHT_PANELS} badge={badgeOf} active={overlay} onPick={(id) => openPanel(id, false)} expand={desktop ? () => setPrefs((p) => ({ ...p, rightDock: true, ...(bp === "laptop" ? { leftDock: false } : {}) })) : undefined} side="right" />}
+          </aside>
+        )}
+
+        {/* tablet: non-modal overlay drawers (no scrim) */}
+        {bp === "tablet" && overlay && (
+          <section className={`gx-drawer ${isRightPanel(overlay) ? "right" : "left"}`} aria-label={PANEL_TITLES[overlay]} data-region="drawer" tabIndex={-1}>
+            <div className="gx-sheethead"><h2>{PANEL_TITLES[overlay]}</h2><button className="gx-btn small" onClick={() => setOverlay(null)}>Close</button></div>
+            <div className="gx-sheetbody">{panel(overlay)}</div>
+          </section>
+        )}
       </div>
+
+      {bp === "phone" && (
+        <nav className="gx-tabbar" aria-label="Panels">
+          {PANEL_ORDER.map((id) => (
+            <button key={id} aria-pressed={overlay === id} className={overlay === id ? "on" : ""} onClick={() => openPanel(id)}>
+              <span aria-hidden="true">{RAIL_ICON[id]}</span><span className="lb">{PANEL_TITLES[id].replace("Ask an expert", "Ask")}</span>
+              {badgeOf(id) > 0 && <span className="gx-badge-n">{badgeOf(id)}<span className="gx-sr"> unacknowledged</span></span>}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      <div className="gx-sr" role="status" aria-live="polite" aria-atomic="true">{polite.t}{polite.n % 2 ? "​" : ""}</div>
+      <div className="gx-sr" role="alert" aria-live="assertive" aria-atomic="true">{assertive.t}{assertive.n % 2 ? "​" : ""}</div>
+      {help && <ShortcutsDialog onClose={() => setHelp(false)} enabled={prefs.shortcuts} setEnabled={(v) => setPrefs((p) => ({ ...p, shortcuts: v }))} />}
     </div>
   );
 }
 
-/** IQ: the animated intelligence orb (CSS animation; static under reduced motion). */
-function Orb({ size = 34 }: { size?: number }) {
-  return <span className="gx-orb" style={{ width: size, height: size }} aria-hidden="true"><span /></span>;
+// ---------------- small components ----------------
+function Accordion({ id, title, badge, open, onToggle, children }: { id: PanelId; title: string; badge: number; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <section className={`gx-acc ${open ? "open" : ""}`}>
+      <h2 id={id === "alerts" ? "gx-alerts-head" : undefined} tabIndex={id === "alerts" ? -1 : undefined}>
+        <button type="button" aria-expanded={open} aria-controls={`pn-${id}`} onClick={onToggle}>
+          <span>{title}{badge > 0 && <span className="gx-badge-n">{badge}<span className="gx-sr"> unacknowledged</span></span>}</span><span aria-hidden="true">{open ? "▾" : "▸"}</span>
+        </button>
+      </h2>
+      {open && <div id={`pn-${id}`} className="gx-accbody" role="region" aria-label={title}>{children}</div>}
+    </section>
+  );
 }
 
-function Kpis({ sim, summary }: { sim: SimState; summary: ReturnType<typeof summarize> }) {
-  const tiles: [string, string, string?][] = [
-    ["Requirement", `${fmt(sim.requirement)}`, "MMBtu/d"],
-    ["Purchased", fmt(summary.purchased), "MMBtu/d"],
-    ["Nominated", fmt(summary.nominated), "MMBtu/d"],
-    ["Scheduled", fmt(summary.scheduled), "MMBtu/d"],
-    [sim.dayClosed ? "Delivered" : "Shortfall", sim.dayClosed ? fmt(summary.delivered) : fmt(summary.shortfall), "MMBtu/d"],
-    sim.dayClosed
-      ? ["Delivered cost", usd(summary.totalCost), `${summary.premiumVsBaseline >= 0 ? "+" : ""}${usd(summary.premiumVsBaseline)} vs plan ${usd(summary.baselineCost)}`]
-      : ["Scheduled gas cost", usd(summary.totalCost), `plan ${usd(summary.baselineCost)} for ${fmt(sim.requirement)}`],
-  ];
+function Rail({ panels, badge, active, onPick, expand, side }: { panels: PanelId[]; badge: (id: PanelId) => number; active: PanelId | null; onPick: (id: PanelId) => void; expand?: () => void; side: "left" | "right" }) {
   return (
-    <div className="gx-kpis">
-      {tiles.map(([k, v, u], i) => (
-        <div key={k} className={`gx-kpi ${i === 4 && !sim.dayClosed && summary.shortfall > 0 && summary.purchased > 0 ? "alert" : ""}`}>
-          <small>{k}</small><b>{v}</b>{u && <small>{u}</small>}
-        </div>
+    <div className="gx-rail-dock">
+      {expand && <button type="button" className="gx-x" onClick={expand} aria-label={`Expand ${side} dock`}>{side === "left" ? "»" : "«"}</button>}
+      {panels.map((id) => (
+        <button key={id} type="button" className={`gx-railbtn ${active === id ? "on" : ""}`} aria-label={PANEL_TITLES[id]} aria-pressed={active === id} title={PANEL_TITLES[id]} onClick={() => onPick(id)}>
+          <span aria-hidden="true">{RAIL_ICON[id]}</span>
+          {badge(id) > 0 && <span className="gx-badge-n">{badge(id)}<span className="gx-sr"> unacknowledged</span></span>}
+        </button>
       ))}
     </div>
   );
 }
 
-// ---------------- Map ----------------
-interface MapProps {
-  sim: SimState; view: ViewMode; setView: (v: ViewMode) => void;
-  layers: { labels: boolean; capacity: boolean; particles: boolean; states: boolean };
-  setLayers: (fn: (l: MapProps["layers"]) => MapProps["layers"]) => void;
-  speed: number; animate: boolean; selected: string | null; onSelect: (id: string) => void;
-  evaluations: RouteEvaluation[]; selectedRoute: string | null; flows: Record<string, number>;
+function Inspector({ sim, id, flows, onClose }: { sim: SimState; id: string; flows: Record<string, number>; onClose: () => void }) {
+  const head = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { head.current?.focus(); }, [id]);
+  const seg = sim.network.segments.find((s) => s.id === id);
+  if (!seg) return null;
+  return (
+    <section className="gx-inspector" role="region" aria-labelledby="gx-insp-h">
+      <div className="gx-sheethead"><h2 id="gx-insp-h" ref={head} tabIndex={-1}>{seg.name}</h2><button className="gx-btn small" onClick={onClose}>Close</button></div>
+      <p className="gx-chipstat"><span className={`st ${seg.status}`}><span aria-hidden="true">{seg.status === "normal" ? "●" : seg.status === "outage" ? "✕" : "▲"}</span> {seg.status}</span> · Esc closes</p>
+      <SegmentDetails sim={sim} id={id} flows={flows} />
+    </section>
+  );
 }
 
-function MapView({ sim, view, setView, layers, setLayers, speed, animate, selected, onSelect, evaluations, selectedRoute, flows }: MapProps) {
-  const size = view === "gis" ? GIS_SIZE : NET_SIZE;
-  const [box, setBox] = useState({ x: 0, y: 0, w: size.w, h: size.h });
-  useEffect(() => setBox({ x: 0, y: 0, w: size.w, h: size.h }), [size.w, size.h]);
-  const svg = useRef<SVGSVGElement>(null);
-  const drag = useRef<{ x: number; y: number; box: typeof box } | null>(null);
+function EventBar({ sim, ui, open, toggle }: { sim: SimState; ui: UiLog[]; open: boolean; toggle: () => void }) {
+  const last = sim.log[sim.log.length - 1];
+  return (
+    <section className={`gx-log ${open ? "open" : ""}`} aria-label="Event log" data-region="log" tabIndex={-1}>
+      <button type="button" className="gx-loghead" aria-expanded={open} onClick={toggle}>
+        <b>Event log</b> <span className="n">{sim.log.length + ui.length}</span>
+        {!open && last && <span className="last"><span className="clk">{last.clock}</span> {last.actor}: {last.message}</span>}
+        <span aria-hidden="true">{open ? "▾" : "▴"}</span>
+      </button>
+      {open && <Log sim={sim} ui={ui} />}
+    </section>
+  );
+}
 
-  // One animation clock for all particles.
-  const [phase, setPhase] = useState(0);
+/** Button with a small popover panel. Esc closes it and returns focus to the button; a click outside closes it. */
+function Popover({ label, buttonLabel, align, children }: { label: string; buttonLabel: string; align?: "right"; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!animate || !layers.particles) return;
-    let raf = 0, last = performance.now();
-    const loop = (t: number) => { setPhase((p) => (p + ((t - last) / 1000) * 0.12 * speed) % 1); last = t; raf = requestAnimationFrame(loop); };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [animate, speed, layers.particles]);
-
-  const zoom = (f: number, cx = box.x + box.w / 2, cy = box.y + box.h / 2) => {
-    const w = Math.min(size.w * 1.2, Math.max(size.w / 6, box.w * f)), h = (w * size.h) / size.w;
-    setBox({ x: cx - ((cx - box.x) * w) / box.w, y: cy - ((cy - box.y) * h) / box.h, w, h });
-  };
-  const toSvg = (e: { clientX: number; clientY: number }) => {
-    const r = svg.current!.getBoundingClientRect();
-    return [box.x + ((e.clientX - r.left) / r.width) * box.w, box.y + ((e.clientY - r.top) / r.height) * box.h];
-  };
-
-  const alt = new Set(evaluations.filter((e) => e.feasible && sim.step >= 9 && e.routeId !== PRIMARY_ROUTE).flatMap((e) => routeById(sim, e.routeId).legs.map((l) => l.segment)));
-  const chosen = selectedRoute ? evaluations.find((e) => e.routeId === selectedRoute) : undefined;
-  const chosenSegs = new Set(chosen ? routeById(sim, chosen.routeId).legs.map((l) => l.segment) : []);
-  const maxCap = Math.max(...sim.network.segments.map((s) => s.designCapacity));
-
+    if (!open) return;
+    const f = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", f);
+    return () => document.removeEventListener("pointerdown", f);
+  }, [open]);
   return (
-    <section className="gx-map" aria-label="Pipeline network map">
-      <div className="gx-maptools">
-        <div role="group" aria-label="Map view">
-          <button className={`gx-pill ${view === "gis" ? "on" : ""}`} aria-pressed={view === "gis"} onClick={() => setView("gis")}>GIS view</button>
-          <button className={`gx-pill ${view === "network" ? "on" : ""}`} aria-pressed={view === "network"} onClick={() => setView("network")}>Operational network</button>
-        </div>
-        <div role="group" aria-label="Layers">
-          {(Object.keys(layers) as (keyof MapProps["layers"])[]).filter((k) => view === "gis" || k !== "states").map((k) => (
-            <label key={k} className="gx-check"><input type="checkbox" checked={layers[k]} onChange={() => setLayers((l) => ({ ...l, [k]: !l[k] }))} /> {k}</label>
-          ))}
-        </div>
-        <div role="group" aria-label="Zoom">
-          <button className="gx-pill" onClick={() => zoom(0.75)} aria-label="Zoom in">＋</button>
-          <button className="gx-pill" onClick={() => zoom(1 / 0.75)} aria-label="Zoom out">－</button>
-          <button className="gx-pill" onClick={() => setBox({ x: 0, y: 0, w: size.w, h: size.h })}>Fit</button>
-        </div>
-      </div>
-      <svg ref={svg} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} className={`gx-svg ${view}`} role="img"
-        aria-label="Illustrative gas pipeline network from Gulf Coast supply to a fictional Florida power plant"
-        onWheel={(e) => { const [x, y] = toSvg(e); zoom(e.deltaY < 0 ? 0.85 : 1 / 0.85, x, y); }}
-        onPointerDown={(e) => { if ((e.target as Element).closest("[data-seg]")) return; drag.current = { x: e.clientX, y: e.clientY, box }; (e.currentTarget as Element).setPointerCapture(e.pointerId); }}
-        onPointerMove={(e) => {
-          const d = drag.current; if (!d) return;
-          const r = svg.current!.getBoundingClientRect();
-          setBox({ ...d.box, x: d.box.x - ((e.clientX - d.x) / r.width) * d.box.w, y: d.box.y - ((e.clientY - d.y) / r.height) * d.box.h });
-        }}
-        onPointerUp={() => { drag.current = null; }}>
-        <defs>
-          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
-          <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7dd3fc" /></marker>
-        </defs>
-        {view === "gis" && layers.states && (
-          <g className="gx-states">
-            {statePaths.map((s) => <path key={s.id} d={s.d}><title>{s.name}</title></path>)}
-            <text x={gulfLabel[0]} y={gulfLabel[1]} className="gx-sea">Gulf of America</text>
-          </g>
-        )}
-        {view === "network" && <rect x={0} y={0} width={size.w} height={size.h} className="gx-grid" />}
-
-        {sim.network.segments.map((seg) => {
-          const pts = segmentPoints(seg, view);
-          const d = toPath(pts);
-          const flow = flows[seg.id] ?? 0;
-          const cls = ["gx-seg", seg.status, selected === seg.id ? "sel" : "", alt.has(seg.id) && flow === 0 ? "alt" : "", chosenSegs.has(seg.id) ? (chosen?.feasible || flow > 0 ? "chosen ok" : "chosen bad") : ""].join(" ");
-          const width = layers.capacity ? 3 + (seg.designCapacity / maxCap) * 7 : 4;
-          const m = midpoint(pts);
-          return (
-            <g key={seg.id} className={cls} data-seg={seg.id} role="button" tabIndex={0}
-              aria-label={`${seg.name}: ${seg.status}, utility scheduled ${fmt(flow)} MMBtu per day`}
-              onClick={() => onSelect(seg.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(seg.id); } }}>
-              <path d={d} className="hit" />
-              <path d={d} className="pipe" style={{ strokeWidth: width }} markerEnd={!seg.bidirectional ? "url(#arrow)" : undefined} />
-              {flow > 0 && <path d={d} className="flow" style={{ strokeWidth: 2 + (flow / 100_000) * 4 }} />}
-              {seg.status !== "normal" && <text x={m[0]} y={m[1] - 10} className="gx-warn">⚠ {seg.status === "outage" ? "OUTAGE" : `RESTRICTED ${fmt(firmLimit(seg))}`}</text>}
-              {layers.labels && <text x={m[0]} y={m[1] + 16} className="gx-seglabel">{seg.name.replace(/^Gulf Coast Mainline: /, "Mainline ")}</text>}
-              {layers.particles && flow > 0 && <Particles pts={pts} flow={flow} phase={phase} restricted={seg.status !== "normal"} />}
-            </g>
-          );
-        })}
-
-        {sim.network.nodes.map((n) => {
-          const [x, y] = nodePoint(n.id, view);
-          return (
-            <g key={n.id} className={`gx-node ${n.kind}`} transform={`translate(${x},${y})`}>
-              {n.kind === "compressor" ? <rect x={-6} y={-6} width={12} height={12} transform="rotate(45)" />
-                : n.kind === "delivery" ? <><circle r={13} className="halo" /><circle r={8} /></>
-                : <circle r={n.kind === "supply" ? 9 : 7} />}
-              <title>{n.name}</title>
-              {layers.labels && <text x={12} y={-10}>{n.name.replace(/ \(.*\)$/, "")}</text>}
-            </g>
-          );
-        })}
-      </svg>
-      <div className="gx-legend" aria-hidden="true">
-        <span><i className="l flow" /> scheduled flow (utility)</span>
-        <span><i className="l pipe" /> pipeline (width ∝ capacity)</span>
-        <span><i className="l restricted" /> restricted</span>
-        <span><i className="l alt" /> feasible alternative</span>
-        <span><i className="d supply" /> supply pool</span><span><i className="d compressor" /> compressor</span><span><i className="d delivery" /> power plant</span>
-      </div>
-      <p className="gx-fine">[CONTEXT] Base map: US Census state boundaries (us-atlas). Supply areas and the Central Florida Hub follow public geography. [HYPOTHETICAL] Pipeline names, routes, capacities, rights, suppliers and prices are illustrative, not real pipeline data.</p>
-    </section>
-  );
-}
-
-function Particles({ pts, flow, phase, restricted }: { pts: Pt[]; flow: number; phase: number; restricted: boolean }) {
-  const n = Math.max(3, Math.min(14, Math.round(flow / 8_000)));
-  return (
-    <g className={`gx-particles ${restricted ? "slow" : ""}`} aria-hidden="true">
-      {Array.from({ length: n }, (_, i) => {
-        const [x, y] = pointAt(pts, (phase * (restricted ? 0.6 : 1) + i / n) % 1);
-        return <circle key={i} cx={x} cy={y} r={2.6} />;
-      })}
-    </g>
-  );
-}
-
-function Log({ sim }: { sim: SimState }) {
-  const ref = useRef<HTMLOListElement>(null);
-  useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [sim.log.length]);
-  return (
-    <section className="gx-log" aria-label="Event log">
-      <h3>Event timeline</h3>
-      <ol ref={ref} aria-live="polite">
-        {sim.log.map((l, i) => <li key={i} className={l.kind}><span>{l.clock}</span><b>{l.actor}</b> {l.message}</li>)}
-      </ol>
-    </section>
-  );
-}
-
-// ---------------- Desks ----------------
-type Act = (fn: (s: SimState) => SimState) => void;
-
-function TradingDesk({ sim, act }: { sim: SimState; act: Act }) {
-  const summary = summarize(sim);
-  const [qty, setQty] = useState<Record<string, number>>({});
-  const bestRoute = (node: string) => evaluateRouteFrom(sim, node);
-  return (
-    <div>
-      <h2>Trading desk <small>Gas Trader · Marcus</small></h2>
-      <p className="gx-muted">Fuel requirement for gas day D: <b>{fmt(sim.requirement)} MMBtu/d</b>. Remaining shortfall on scheduled transport: <b>{fmt(summary.shortfall)}</b>. Buying gas does <b>not</b> confirm transport: the scheduler must nominate it and the pipeline must schedule it.</p>
-      <table className="gx-table">
-        <thead><tr><th>Supplier (fictional)</th><th>Receipt point</th><th>Commodity</th><th>Delivered*</th><th>Left</th><th /></tr></thead>
-        <tbody>
-          {sim.network.offers.map((o) => {
-            const left = o.available - sim.purchases.filter((p) => p.offerId === o.id).reduce((a, p) => a + p.quantity, 0);
-            const r = bestRoute(o.receiptNode);
-            const q = qty[o.id] ?? Math.max(0, Math.min(left, summary.shortfall));
-            return (
-              <tr key={o.id}>
-                <td>{o.supplier}</td><td>{nodeName(sim, o.receiptNode).replace(/ \(.*\)$/, "")}</td>
-                <td>{price(o.commodityPrice)}</td>
-                <td title={r ? `Via ${r.name}` : "No feasible route now"}>{r ? price(o.commodityPrice + r.transportRate) : "n/a"}</td>
-                <td>{fmt(left)}</td>
-                <td className="gx-buy">
-                  <input type="number" min={0} step={1000} value={q} aria-label={`Quantity from ${o.supplier}`} onChange={(e) => setQty({ ...qty, [o.id]: Number(e.target.value) })} />
-                  <button className="gx-btn small" disabled={sim.dayClosed || left <= 0} onClick={() => act((s) => purchase(s, o.id, q, s.step >= 9 ? "replacement" : "baseload"))}>Buy</button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <p className="gx-fine">*Delivered = commodity + usage rate on the cheapest route that is feasible right now. Prices are hypothetical.</p>
-      <h3>Purchases sent to the scheduler</h3>
-      <PurchasesTable sim={sim} />
+    <div className="gx-pop" ref={root} onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); btn.current?.focus(); } }}>
+      <button ref={btn} type="button" className="gx-btn" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((o) => !o)}>{buttonLabel}</button>
+      {open && <div className={`gx-pop-panel ${align ?? ""}`} role="group" aria-label={label}>{children}</div>}
     </div>
   );
 }
 
-function evaluateRouteFrom(sim: SimState, node: string) {
-  return sim.network.routes.filter((r) => r.from === node).map((r) => evaluateRoute(sim, r.id)).filter((e) => e.feasible).sort((a, b) => a.transportRate - b.transportRate)[0];
-}
-
-function PurchasesTable({ sim }: { sim: SimState }) {
-  const s = summarize(sim);
-  if (!s.byPurchase.length) return <p className="gx-muted">No purchases yet.</p>;
-  return (
-    <table className="gx-table">
-      <thead><tr><th>Deal</th><th>Supplier</th><th>Purchased</th><th>Nominated</th><th>Scheduled</th><th>Delivered</th><th>Unscheduled</th></tr></thead>
-      <tbody>{s.byPurchase.map((p) => (
-        <tr key={p.purchaseId}><td>{p.purchaseId}{p.purpose === "replacement" && <em> repl.</em>}</td><td>{p.supplier.replace(/ \(fictional\)/, "")}</td>
-          <td>{fmt(p.purchased)}</td><td>{fmt(p.nominated)}</td><td>{fmt(p.scheduled)}</td><td>{sim.dayClosed ? fmt(p.delivered) : "–"}</td>
-          <td className={p.stranded ? "warn" : ""}>{fmt(p.stranded)}</td></tr>
-      ))}</tbody>
-    </table>
-  );
-}
-
-function SchedulingDesk({ sim, act, evaluations, selectedRoute, setSelectedRoute }: { sim: SimState; act: Act; evaluations: RouteEvaluation[]; selectedRoute: string | null; setSelectedRoute: (id: string | null) => void }) {
-  const [purchaseId, setPurchaseId] = useState("");
-  const [qty, setQty] = useState(0);
-  const [cycle, setCycle] = useState<NaesbCycle>("Timely");
-  const open = sim.purchases.map((p) => ({ p, left: p.quantity - sim.nominations.filter((n) => n.purchaseId === p.id).reduce((a, n) => a + (n.status === "nominated" ? n.nominated : n.scheduled), 0) })).filter((x) => x.left > 0);
-  const chosen = open.find((x) => x.p.id === purchaseId) ?? open[open.length - 1];
-  useEffect(() => { if (chosen) { setPurchaseId(chosen.p.id); setQty(chosen.left); setCycle(sim.step >= 9 ? "Evening" : "Timely"); } }, [chosen?.p.id, chosen?.left, sim.step]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pending = sim.nominations.some((n) => n.status === "nominated");
-  const constrained = sim.network.segments.find((s) => s.id === CONSTRAINED_SEGMENT)!;
-  const route = selectedRoute ? evaluations.find((e) => e.routeId === selectedRoute) : undefined;
-  return (
-    <div>
-      <h2>Scheduling desk <small>Gas Scheduler · Gabriel</small></h2>
-      <PurchasesTable sim={sim} />
-      <h3>Routes to {nodeName(sim, sim.plantId).replace(/ \(.*\)$/, "")}</h3>
-      <ul className="gx-routes">
-        {evaluations.map((e) => (
-          <li key={e.routeId} className={`${e.feasible ? "ok" : "bad"} ${selectedRoute === e.routeId ? "sel" : ""}`}>
-            <button onClick={() => setSelectedRoute(selectedRoute === e.routeId ? null : e.routeId)} aria-pressed={selectedRoute === e.routeId}>
-              <b>{e.feasible ? "✓" : "✕"} {e.name}</b>
-              <small>from {nodeName(sim, routeById(sim, e.routeId).from).replace(/ \(.*\)$/, "")} · usage {price(e.transportRate)}/MMBtu · {e.feasible ? `up to ${fmt(e.maxAdditional)} more MMBtu/d` : "cannot be selected"}</small>
-              {e.reasons.map((r, i) => <small key={i} className="why">{r}</small>)}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {chosen ? (
-        <div className="gx-form">
-          <h3>Create nomination</h3>
-          <label>Purchase <select value={chosen.p.id} onChange={(e) => setPurchaseId(e.target.value)}>{open.map((x) => <option key={x.p.id} value={x.p.id}>{x.p.id} · {x.p.supplier.replace(/ \(fictional\)/, "")} · {fmt(x.left)} open</option>)}</select></label>
-          <label>Route <select value={route?.routeId ?? ""} onChange={(e) => setSelectedRoute(e.target.value || null)}>
-            <option value="">Select on the list or map…</option>
-            {evaluations.filter((e) => routeById(sim, e.routeId).from === chosen.p.receiptNode).map((e) => <option key={e.routeId} value={e.routeId}>{e.feasible ? "" : "✕ "}{e.name}</option>)}
-          </select></label>
-          <label>Quantity (MMBtu/d) <input type="number" min={0} step={1000} value={qty} onChange={(e) => setQty(Number(e.target.value))} /></label>
-          <label>NAESB cycle <select value={cycle} onChange={(e) => setCycle(e.target.value as NaesbCycle)}>{["Timely", "Evening", "Intraday 1", "Intraday 2", "Intraday 3"].map((c) => <option key={c}>{c}</option>)}</select></label>
-          <button className="gx-btn primary" disabled={!route} onClick={() => route && act((s) => nominate(s, chosen.p.id, route.routeId, qty, cycle))}>Submit nomination</button>
-          <p className="gx-fine">Intraday cycles are accepted for teaching, but this prototype schedules a full-day quantity; real intraday nominations deliver only the hours that remain (see docs).</p>
-        </div>
-      ) : <p className="gx-muted">{sim.purchases.length ? "All purchased gas is nominated." : "Waiting for the trader to buy gas."}</p>}
-      <div className="gx-actions">
-        <button className="gx-btn" disabled={!pending} onClick={() => act(confirmSchedules)}>Pipeline: confirm schedules</button>
-        <button className="gx-btn warn" disabled={sim.dayClosed || constrained.status !== "normal"} onClick={() => act((s) => applyConstraint(s, CONSTRAINED_SEGMENT, s.assumptions.restrictedOperationalCapacity, "Unplanned maintenance at the Big Bend Compressor Station (hypothetical)."))}>Trigger constraint</button>
-        <button className="gx-btn" disabled={sim.dayClosed || pending || !sim.nominations.length} onClick={() => act(closeGasDay)}>Close gas day</button>
-      </div>
-    </div>
-  );
-}
-
-function SegmentPanel({ sim, id, flows }: { sim: SimState; id: string | null; flows: Record<string, number> }) {
-  if (!id) return <p className="gx-muted">Select a pipeline segment on the map (click, or Tab then Enter).</p>;
-  const seg: Segment = sim.network.segments.find((s) => s.id === id)!;
-  const used = utilityUsage(sim, seg.id);
+function ShortcutsDialog({ onClose, enabled, setEnabled }: { onClose: () => void; enabled: boolean; setEnabled: (v: boolean) => void }) {
+  const box = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
+  useEffect(() => { box.current?.querySelector<HTMLElement>("button")?.focus(); const o = opener.current; return () => o?.focus(); }, []);
   const rows: [string, string][] = [
-    ["Flow direction", `${nodeName(sim, seg.from)} → ${nodeName(sim, seg.to)}${seg.bidirectional ? " (bidirectional)" : " (one way)"}`],
-    ["Status", seg.status.toUpperCase()],
-    ["Design capacity", `${fmt(seg.designCapacity)} MMBtu/d`],
-    ["Operational capacity today", `${fmt(seg.operationalCapacity)} MMBtu/d`],
-    ["Scheduled by other shippers", `${fmt(seg.othersScheduled)} MMBtu/d`],
-    ["Utility firm rights", `${fmt(seg.firmRights)} MMBtu/d`],
-    ["Utility usable firm (after any pro-rata cut)", `${fmt(firmLimit(seg))} MMBtu/d`],
-    ["Utility nominated or scheduled", `${fmt(used)} MMBtu/d`],
-    ["Utility scheduled flow", `${fmt(flows[seg.id] ?? 0)} MMBtu/d`],
-    ["Total scheduled (all shippers)", `${fmt(seg.othersScheduled + (flows[seg.id] ?? 0))} MMBtu/d`],
-    ["Available to the utility", `${fmt(Math.max(0, (seg.firmRights > 0 ? firmLimit(seg) : Math.max(0, seg.operationalCapacity - seg.othersScheduled)) - used))} MMBtu/d`],
-    ["Usage rate", `${price(seg.rate)}/MMBtu`],
+    ["Alt+1 … Alt+6", "Toggle Timeline, Alerts, Trading, Scheduling, Results, Ask an expert"], ["Alt+0", "Focus the map"], ["F6 / Shift+F6", "Cycle regions"],
+    ["Alt+P", "Play or pause the guided scenario"], ["Alt+.", "Step"], ["Alt+R", "Replay"], ["Alt+T", "Toggle the segments table view"], ["Alt+/", "This dialog"],
+    ["Esc", "Close the inspector, popover, drawer or this dialog"], ["Map focused", "Arrow keys pan, + and − zoom"],
   ];
   return (
-    <div>
-      <h2>{seg.name}</h2>
-      <dl className="gx-dl">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      {seg.constraintNote && <p className="gx-alert">⚠ {seg.constraintNote}</p>}
-      {seg.rightsNote && <p className="gx-fine">{seg.rightsNote}</p>}
-      <p className="gx-fine">[HYPOTHETICAL] Illustrative segment. Not a real pipeline's capacity, contract or tariff.</p>
-    </div>
-  );
-}
-
-function Results({ sim }: { sim: SimState }) {
-  const s = summarize(sim);
-  const rows: [string, string][] = [
-    ["Planned cost (requirement × planned delivered price)", usd(s.baselineCost)],
-    ["Commodity cost (scheduled volumes)", usd(s.commodityCost)],
-    ["Transport usage cost", usd(s.transportCost)],
-    [sim.dayClosed ? "Total delivered cost" : "Total cost of scheduled gas", usd(s.totalCost)],
-    ["Premium vs plan", s.shortfall > 0 && s.purchased > 0 ? `${usd(s.premiumVsBaseline)} (not like-for-like: ${fmt(s.shortfall)} MMBtu short)` : usd(s.premiumVsBaseline)],
-    ["Average delivered price", s.averageDeliveredPrice ? `$${s.averageDeliveredPrice.toFixed(4)}/MMBtu` : "–"],
-    ["Purchased but unscheduled (tracked separately)", `${fmt(s.strandedVolume)} MMBtu`],
-    ["Shortfall vs requirement", `${fmt(s.shortfall)} MMBtu`],
-    ["Plant imbalance (delivered − burn)", s.imbalance === null ? "after the gas day closes" : `${fmt(s.imbalance)} MMBtu`],
-  ];
-  return (
-    <div>
-      <h2>Daily performance</h2>
-      <dl className="gx-dl">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      <PurchasesTable sim={sim} />
-      <h3>Excluded from these costs</h3>
-      <ul className="gx-excl">{s.exclusions.map((e) => <li key={e}>{e}</li>)}</ul>
-      <p className="gx-fine">Calculated by the deterministic simulation engine (unit-tested), not by AI. Simulated results are illustrations, not guaranteed outcomes.</p>
-    </div>
-  );
-}
-
-function AssumptionsPanel({ value, onApply }: { value: Assumptions; onApply: (a: Assumptions) => void }) {
-  const [a, setA] = useState(value);
-  const field = (k: keyof Assumptions, label: string, step: number) => (
-    <label>{label}<input type="number" step={step} value={a[k]} onChange={(e) => setA({ ...a, [k]: Number(e.target.value) })} /></label>
-  );
-  return (
-    <div className="gx-form">
-      <h2>Scenario assumptions</h2>
-      {field("requirement", "Fuel requirement (MMBtu/d)", 1000)}
-      {field("primaryCommodityPrice", "Primary commodity price ($/MMBtu)", 0.01)}
-      {field("replacementCommodityPrice", "Replacement commodity price ($/MMBtu)", 0.01)}
-      {field("restrictedOperationalCapacity", "Restricted Peninsula Lateral capacity (MMBtu/d, of 600,000)", 10000)}
-      {field("alternativeFirmRights", "Utility firm rights on Gulf Crossing (MMBtu/d)", 1000)}
-      <div className="gx-actions">
-        <button className="gx-btn primary" onClick={() => onApply(a)}>Apply and reset</button>
-        <button className="gx-btn" onClick={() => { setA(DEFAULT_ASSUMPTIONS); onApply(DEFAULT_ASSUMPTIONS); }}>Restore defaults</button>
+    <div className="gx-modal" role="dialog" aria-modal="true" aria-labelledby="gx-help-h" ref={box}
+      onKeyDown={(e) => { if (e.key === "Tab") { const f = box.current!.querySelectorAll<HTMLElement>("button,input"); const first = f[0], last = f[f.length - 1]; if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } } }}>
+      <div className="card">
+        <h2 id="gx-help-h">Keyboard shortcuts</h2>
+        <table className="gx-table"><caption className="gx-sr">Keyboard shortcuts</caption><thead><tr><th scope="col">Keys</th><th scope="col">Action</th></tr></thead>
+          <tbody>{rows.map(([k, v]) => <tr key={k}><th scope="row"><kbd>{k}</kbd></th><td>{v}</td></tr>)}</tbody></table>
+        <label className="gx-check"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Shortcuts enabled</label>
+        <div className="gx-actions"><button className="gx-btn primary" onClick={onClose}>Close</button></div>
       </div>
-      <p className="gx-fine">Defaults reproduce the reference scenario: 100,000 MMBtu/d at $3.50 delivered ($3.10 + $0.40 transport); the restriction cuts firm service pro rata to 65,000; 35,000 of replacement gas at $4.25 delivered ($3.95 + $0.30). Planned $350,000 → revised $376,250, premium $26,250.</p>
     </div>
   );
 }
 
-// ---------------- AI agents with simulation context ----------------
-const EXPERTS = [
-  { id: "gas-scheduler", name: "Gabriel", role: "Gas Scheduler" },
-  { id: "natural-gas-trader", name: "Marcus", role: "Gas Trader" },
-  { id: "financial-analyst", name: "Fiona", role: "Financial Analyst" },
-  { id: "commodity-risk-analyst", name: "Raj", role: "Risk Analyst" },
-];
-
-export function simContext(sim: SimState): string {
-  const s = summarize(sim);
-  const lines = [
-    "SIMULATION CONTEXT (hypothetical teaching scenario from the EnergyIQ Gas Operations prototype; all numbers computed by its deterministic engine; do not recompute them, explain them):",
-    `- Gas-day step ${sim.step}/13: ${JOURNEY[sim.step - 1].title} (${JOURNEY[sim.step - 1].clock} CCT, simplified timeline).`,
-    `- Requirement ${fmt(s.requirement)} MMBtu/d at ${nodeName(sim, sim.plantId)}. Purchased ${fmt(s.purchased)}, nominated ${fmt(s.nominated)}, scheduled ${fmt(s.scheduled)}, delivered ${sim.dayClosed ? fmt(s.delivered) : "n/a (day open)"}, shortfall ${fmt(s.shortfall)}.`,
-    ...sim.network.segments.filter((g) => g.status !== "normal").map((g) => `- Constraint: ${g.name} ${g.status}, operational capacity ${fmt(g.operationalCapacity)} MMBtu/d; utility firm cut to ${fmt(firmLimit(g))}. ${g.constraintNote ?? ""}`),
-    ...sim.network.routes.map((r) => { const e = evaluateRoute(sim, r.id); return `- Route "${r.name}": ${e.feasible ? `feasible, up to ${fmt(e.maxAdditional)} more MMBtu/d, usage $${routeRate(sim, r.id).toFixed(2)}` : `NOT feasible: ${e.reasons.join(" ")}`}`; }),
-    ...s.byPurchase.map((p) => `- Deal ${p.purchaseId} (${p.purpose}) ${p.supplier} at $${p.commodityPrice.toFixed(2)}: purchased ${fmt(p.purchased)}, scheduled ${fmt(p.scheduled)}, unscheduled ${fmt(p.stranded)}.`),
-    `- Costs: planned $${fmt(s.baselineCost)}; current total $${fmt(s.totalCost)} (commodity $${fmt(s.commodityCost)}, transport $${fmt(s.transportCost)}); premium $${fmt(s.premiumVsBaseline)}.`,
-    `- Excluded: ${s.exclusions.join(" ")}`,
-  ];
-  return lines.join("\n");
-}
-
-function AskExpert({ sim }: { sim: SimState }) {
-  const [config, setConfig] = useState<AppConfig | null>(null);
-  const [agent, setAgent] = useState(EXPERTS[0].id);
-  const [q, setQ] = useState("What should I do next, and why?");
-  const [answer, setAnswer] = useState("");
-  const [status, setStatus] = useState<"idle" | "running" | "error">("idle");
-  const [activity, setActivity] = useState<string[]>([]);
-  const ctrl = useRef<AbortController | null>(null);
-  useEffect(() => { fetchConfig().then(setConfig).catch((e) => { setStatus("error"); setAnswer(`Could not reach the server functions: ${(e as Error).message}`); }); }, []);
-  const ask = async () => {
-    if (!config) return;
-    ctrl.current?.abort(); ctrl.current = new AbortController();
-    setStatus("running"); setAnswer(""); setActivity([]);
-    try {
-      const content = `${simContext(sim)}\n\nQUESTION FROM THE USER (answer briefly, for the current step of the simulation): ${q}`;
-      const r = await runStep(config.transport, { kind: "chat", agent, messages: [{ role: "user", content }] },
-        (p) => { setAnswer(p.text); setActivity(p.activity); }, ctrl.current.signal);
-      setAnswer(r.text); setStatus("idle");
-    } catch (e) { setStatus("error"); setAnswer((e as Error).message + (config.passwordRequired ? " (Sign in on the Expert Chat page first.)" : "")); }
-  };
-  const who = EXPERTS.find((e) => e.id === agent)!;
-  return (
-    <div>
-      <h2>Ask an expert <small>real Claude responses with the live simulation state</small></h2>
-      <div className="gx-avatars" role="radiogroup" aria-label="Expert">
-        {EXPERTS.map((e) => (
-          <button key={e.id} role="radio" aria-checked={agent === e.id} className={`gx-avatar ${agent === e.id ? "on" : ""} ${status === "running" && agent === e.id ? "thinking" : ""}`} onClick={() => setAgent(e.id)}>
-            <span className="face">{e.name[0]}</span><b>{e.name}</b><small>{e.role}</small>
-          </button>
-        ))}
-      </div>
-      <textarea className="gx-q" rows={3} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Your question" />
-      <div className="gx-actions">
-        <button className="gx-btn primary" onClick={ask} disabled={!config || status === "running"}>{status === "running" ? `${who.name} is thinking…` : `Ask ${who.name}`}</button>
-        {status === "running" && <button className="gx-btn" onClick={() => { ctrl.current?.abort(); setStatus("idle"); }}>Stop</button>}
-      </div>
-      {activity.length > 0 && <p className="gx-fine">{activity[activity.length - 1]}</p>}
-      {answer && <div className={`gx-answer ${status === "error" ? "err" : ""}`}><Markdown text={answer} /></div>}
-      <details className="gx-fine"><summary>Context sent with your question</summary><pre>{simContext(sim)}</pre></details>
-    </div>
-  );
-}
+void fmt; void ({} as Bp);

@@ -51,7 +51,7 @@ export default function Studio() {
       <header className="st-header">
         <div className="st-brand"><span aria-hidden="true">⚙</span> EnergyIQ <strong>Technical Development Studio</strong></div>
         <nav className="st-header-links" aria-label="Studio">
-          <a href="#/">Expert Chat</a>
+          <a href="#/chat">Expert Chat</a>
           {phase === "ready" && <button type="button" className="st-btn st-btn-ghost" onClick={onLogout}>Sign out</button>}
         </nav>
       </header>
@@ -63,7 +63,7 @@ export default function Studio() {
           <section className="st-card st-center" aria-labelledby="st-disabled-h">
             <h1 id="st-disabled-h">Studio is not enabled on this deployment</h1>
             <p className="st-muted">The Technical Development Studio runs only on approved development deployments. Production never enables it.</p>
-            <p><a href="#/">Back to Expert Chat</a></p>
+            <p><a href="#/chat">Back to Expert Chat</a></p>
           </section>
         )}
         {phase === "unavailable" && (
