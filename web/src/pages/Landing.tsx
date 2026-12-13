@@ -310,7 +310,7 @@ export function Landing() {
         <div className="ln-hero-inner">
           <p className="ln-over ln-in" style={{ "--i": 0 } as CSSProperties}>ENERGYIQ | INTELLIGENT ENERGY OPERATIONS</p>
           <h1 className="ln-h1 ln-in" style={{ "--i": 1 } as CSSProperties}>From Purchase<br />to <em>Power.</em></h1>
-          <p className="ln-sub ln-in" style={{ "--i": 2 } as CSSProperties}>Experience the complexity of natural gas trading and scheduling. Visualize pipeline flows, navigate supply disruptions, and make informed decisions with an intelligent team of AI-powered energy experts.</p>
+          <p className="ln-sub ln-in" style={{ "--i": 2 } as CSSProperties}>Every time you turn on a light, an entire network of people, decisions and infrastructure is working behind the scenes. Discover how natural gas is purchased, transported and delivered to help keep our communities powered.</p>
           <div className="ln-cta ln-in" style={{ "--i": 3 } as CSSProperties}>
             <a className="ln-btn primary" href="#/gas-ops">Launch Operations Center<span aria-hidden="true" style={{ marginLeft: 8 }}>&rarr;</span></a>
             <a className="ln-btn" href="#/chat">Meet the AI Workforce</a>
