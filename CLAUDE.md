@@ -1,7 +1,7 @@
 # CLAUDE.md: EnergyIQ Synthetic Expert Team
 
 ## Project
-**EnergyIQ** is an AI-powered energy procurement and risk management platform for **electric utilities**, and in particular their Energy Marketing & Trading (EM&T) departments. This repository holds the platform's foundation: a team of **21 synthetic energy professionals** plus a **16-member technical development team** (37 agents), built as Claude Code project subagents, together with the skills, knowledge folders, research and tests that support them, plus the **EnergyIQ Expert Chat**: a minimal React + Netlify web app that serves these same agents (see `docs/deployment-netlify.md`). A **Gas Operations Digital Twin prototype** (deterministic gas network simulation, animated pipeline map, trading and scheduling desks) is on the development branch awaiting the product owner's approval; see `docs/digital-twin/`. The weather dashboard and advanced analytics are **not** built yet.
+**EnergyIQ** is an AI-powered energy procurement and risk management platform for **electric utilities**, and in particular their Energy Marketing & Trading (EM&T) departments. This repository holds the platform's foundation: a team of **21 synthetic energy professionals** plus a **17-member technical development team** (38 agents), built as Claude Code project subagents, together with the skills, knowledge folders, research and tests that support them, plus the **EnergyIQ Expert Chat**: a minimal React + Netlify web app that serves these same agents (see `docs/deployment-netlify.md`). A **Gas Operations Digital Twin prototype** (deterministic gas network simulation, animated pipeline map, trading and scheduling desks) is on the development branch awaiting the product owner's approval; see `docs/digital-twin/`. The weather dashboard and advanced analytics are **not** built yet.
 
 **Customers:** electric utilities (investor-owned, municipal, cooperative). **Users:** energy traders, gas schedulers, procurement specialists, financial analysts, risk managers and business leaders.
 
@@ -15,8 +15,8 @@ The team combines specialist expertise, weather intelligence, financial modeling
 
 ## Repository layout
 ```
-.claude/agents/        37 subagents: 21 energy experts (incl. orchestrator and meta-agent) + 16 technical and design agents
-.claude/skills/        31 skills, each in <skill>/SKILL.md (shared and specialized)
+.claude/agents/        38 subagents: 21 energy experts (incl. orchestrator and meta-agent) + 17 technical and design agents
+.claude/skills/        32 skills, each in <skill>/SKILL.md (shared and specialized)
 knowledge/<agent>/     Per-agent knowledge base: README, docs/ (reference notes) and examples/ (example tasks)
 docs/research/         Shared industry research and research index (README.md)
 docs/expert-roster.md  Roster, responsibilities, skill matrix
@@ -32,6 +32,7 @@ netlify/functions/     Server-side Netlify Functions (Anthropic API calls; key n
 netlify/lib/           Shared server code: prompt assembly, team engine, calculate tool, auth, job store
 scripts/build-team-data.mjs  Compiles .claude/agents, .claude/skills, knowledge/ and docs/research/ into the app at build time
 tests/                 Function tests against a mock Anthropic API (npm test) and a UI smoke test
+supabase/sql/          SQL the owner runs in Supabase: profiles, roles, Row Level Security, admin promotion
 netlify.toml           Netlify build and function settings (no secrets)
 ```
 
@@ -81,6 +82,7 @@ Added for the **Gas Operations Digital Twin** (see `docs/digital-twin/`). These 
 | `security-engineer` | Sasha | Cybersecurity, Identity & Access Engineer | opus | Threat-models the platform, designs authentication and admin-only access, and reviews code for security defects. |
 | `qa-engineer` | Tess | QA & Test Automation Engineer | sonnet | Plans and automates tests for the simulation, map, desks, agents, accessibility and mobile. |
 | `devops-engineer` | Devin | DevOps & Netlify Release Engineer | sonnet | Runs builds, branch previews and approved releases on Netlify, with secrets kept in environment variables. |
+| `supabase-auth-engineer` | Imani | Supabase Authentication & Authorization Engineer | opus | Builds Supabase email/password accounts, the profiles table, roles and Row Level Security, and restricts the Studio to the super_admin role. |
 
 The skill-to-agent matrix is in `docs/expert-roster.md` §4–5 (and §8 for the technical team).
 
@@ -117,6 +119,7 @@ More examples: `docs/how-to-talk-to-your-experts.md`. Test procedures: `docs/tes
   - The orchestrator consolidates.
 - **Secrets:**
   - `ANTHROPIC_API_KEY` is used only server-side. `APP_PASSWORD` optionally gates the app.
+  - Accounts (Step 11) use Supabase email/password: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (public by design). The Studio requires role `super_admin`, verified with Supabase on every request; see `docs/digital-twin/supabase-auth-setup.md`.
   - Both are set in Netlify environment variables and never committed.
 - Before pushing app changes, run `npm run build` and `npm test`. `npm test` uses a mock API: no key, no cost.
 

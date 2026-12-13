@@ -6,8 +6,9 @@
 //
 // Security rules applied here (the server enforces them all; the browser only cooperates):
 // - Every POST sends `content-type: application/json` and `x-energyiq-studio: 1` (CSRF, spec §2).
-// - `credentials: "same-origin"`: the HttpOnly session cookie is never readable from script.
-// - Passwords are sent once per request and never stored (no localStorage, sessionStorage or cookies).
+// - Every request carries the Supabase access token (Authorization: Bearer); the server verifies it
+//   with Supabase and requires role super_admin on every call.
+// - The approve step-up password is sent once and never stored.
 // - Nothing here caches responses.
 
 export const STUDIO_POST_HEADERS: Readonly<Record<string, string>> = Object.freeze({
@@ -26,7 +27,7 @@ const CODE_MESSAGES: Record<string, string> = {
   stale: "The development branch changed since this proposal was made. It is now stale; ask the agent to propose again.",
   content_hash_mismatch: "The proposal changed after you reviewed it (content hash mismatch). Review it again.",
   content_hash_required: "The content hash was missing. Reload the proposal and try again.",
-  password_incorrect: "Password not accepted. Nothing was committed.",
+  password_incorrect: "Account password not accepted. Nothing was committed.",
   locked: "Too many failed attempts. Approval is locked for a while.",
   not_found: "Proposal not found. It may have expired.",
   commits_disabled: "Commits are switched off on this deployment.",
@@ -41,6 +42,8 @@ const CODE_MESSAGES: Record<string, string> = {
 export class StudioDisabled extends StudioError {
   constructor() { super(404, "Studio is not enabled on this deployment"); }
 }
+
+import { accessToken } from "../auth/supabase";
 
 // ---- types (single source: backend-engineer's netlify/lib/studio/api-contract.ts) ---------------
 
@@ -86,11 +89,13 @@ function proposalPath(id: string): string {
 interface Opts { body?: unknown; notFoundIsDisabled?: boolean }
 
 async function call<T>(method: "GET" | "POST", url: string, { body, notFoundIsDisabled = true }: Opts = {}): Promise<T> {
+  const token = await accessToken();
+  const auth: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
   const res = await fetch(url, {
     method,
     credentials: "same-origin",
     cache: "no-store",
-    headers: method === "POST" ? { ...STUDIO_POST_HEADERS } : { accept: "application/json" },
+    headers: method === "POST" ? { ...STUDIO_POST_HEADERS, ...auth } : { accept: "application/json", ...auth },
     body: method === "POST" ? JSON.stringify(body ?? {}) : undefined,
   });
   if (res.status === 404 && notFoundIsDisabled) throw new StudioDisabled();
@@ -112,7 +117,7 @@ async function call<T>(method: "GET" | "POST", url: string, { body, notFoundIsDi
 function defaultMessage(status: number): string {
   switch (status) {
     case 401: return "Your Studio session has ended. Sign in again.";
-    case 403: return "The server refused this request.";
+    case 403: return "Your account is not authorized for the Studio.";
     case 409: return "This proposal was already processed or is out of date.";
     case 422: return "The proposal no longer passes the path, size or content checks. Nothing was committed.";
     case 502: return "GitHub did not accept the commit. Nothing was committed; check the audit log.";
@@ -125,7 +130,6 @@ function defaultMessage(status: number): string {
 // ---- endpoints -----------------------------------------------------------------------------
 
 export const getSession = () => call<StudioSession>("GET", "/api/studio/session");
-export const login = (password: string) => call<StudioSession>("POST", "/api/studio/login", { body: { password } });
 export const logout = () => call<unknown>("POST", "/api/studio/logout", { body: {} });
 
 export async function getRoster(): Promise<StudioAgent[]> {

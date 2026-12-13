@@ -216,7 +216,7 @@ function ApproveDialog({ proposal, high, branch, onClose, onDone, onError }: {
             </label>
           </div>
         )}
-        <label htmlFor="st-approve-pw">Re-enter your Studio password to confirm</label>
+        <label htmlFor="st-approve-pw">Re-enter your account password to confirm</label>
         <input id="st-approve-pw" type="password" autoComplete="current-password" required autoFocus value={password} onChange={(e) => setPassword(e.target.value)} disabled={busy} />
         {error && <p className="st-error" role="alert">{error}</p>}
         <div className="st-actions">

@@ -123,3 +123,4 @@
 .st-agent.is-active .st-mono { box-shadow: 0 0 0 3px rgba(6, 20, 42, .9), 0 0 16px var(--st-agent-c); }
 .st-conv-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .st-conv-head .st-h2 { margin: 0; }
+a.st-btn { display: inline-flex; align-items: center; color: var(--st-ink); text-decoration: none; }

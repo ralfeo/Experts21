@@ -28,7 +28,7 @@ const check = (ok, m) => { console.log((ok ? "PASS: " : "FAIL: ") + m); if (!ok)
         check(ov <= 0, `390px ${hash}: no horizontal overflow (scrollWidth-clientWidth=${ov})`);
       }
       if (name === "workforce") {
-        check(await page.locator(".wf-card").count() === 37, `${w}px workforce: 37 agent cards`);
+        check(await page.locator(".wf-card").count() === 38, `${w}px workforce: 38 agent cards`);
         check(await page.getByRole("heading", { name: "Technical team (built this application)" }).isVisible(), `${w}px workforce: technical section`);
       }
       if (name === "studio") {

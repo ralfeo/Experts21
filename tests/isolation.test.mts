@@ -17,8 +17,8 @@ import statusFn from "../netlify/functions/step-status.mts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-// The 16 technical agents' display names (spec §8 case 6), plus whatever the build classified as technical.
-const TECH_NAMES = ["Paige", "Arjun", "Celeste", "Uma", "Felix", "Bruno", "Dmitri", "Gia", "Simon", "Vera", "Ada", "Sasha", "Tess", "Devin", "Sable", "Wren"];
+// The 17 technical agents' display names (spec §8 case 6), plus whatever the build classified as technical.
+const TECH_NAMES = ["Paige", "Arjun", "Celeste", "Uma", "Felix", "Bruno", "Dmitri", "Gia", "Simon", "Vera", "Ada", "Sasha", "Tess", "Devin", "Sable", "Wren", "Imani"];
 const techIds = () => team.technicalAgents.map((a) => a.id);
 const techNames = () => [...new Set([...TECH_NAMES, ...team.technicalAgents.map((a) => a.name)])];
 const UNKNOWN = "no-such-agent";

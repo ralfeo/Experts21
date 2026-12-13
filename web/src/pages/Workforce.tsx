@@ -1,4 +1,4 @@
-// AI Workforce (#/workforce): all 37 AI employees, public. Business experts come from roster.json; technical agents come
+// AI Workforce (#/workforce): all 38 AI employees, public. Business experts come from roster.json; technical agents come
 // from workforce.json, which holds metadata only (no instructions, knowledge or Studio data). Chat with technical agents
 // stays admin-only in the Studio.
 import type { CSSProperties } from "react";
@@ -32,6 +32,7 @@ const CONTRIBUTIONS: Record<string, string> = {
   "ai-integration-engineer": "Public/technical agent isolation with tests, plus the Studio admin UI and IQ companion ask panel.",
   "security-engineer": "Studio security spec: gate, sessions, CSRF, threat model and public/technical isolation.",
   "qa-engineer": "Independent review of the wave 4 build and tests.",
+  "supabase-auth-engineer": "Supabase email/password accounts, profiles and roles with Row Level Security; Studio limited to super_admin.",
   "devops-engineer": "CSP, HSTS and COOP headers, noindex on non-production deploys, branch-deploy and env-var guide.",
 };
 

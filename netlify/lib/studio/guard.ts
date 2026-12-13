@@ -4,6 +4,7 @@
 import { appendAudit, type AuditEvent, type AuditFields, type AuditLog } from "./audit.ts";
 import { csrfProblem, ipHash, validateSession, type StudioCtx } from "./auth.ts";
 import { loadStudioConfig, type StudioConfig } from "./config.ts";
+import type { AuthUser } from "../supabase-auth.ts";
 import { createGithub, type GithubApi } from "./github.ts";
 import { studioStore, type StudioStore } from "./store.ts";
 
@@ -36,7 +37,9 @@ export function extractCtx(context: unknown): StudioCtx {
 
 export interface Guarded {
   req: Request; cfg: StudioConfig; ctx: StudioCtx; store: StudioStore; github: GithubApi; log: AuditLog;
-  sid?: string; expiresAt?: number;
+  sid?: string; user?: AuthUser;
+  /** Set when a valid Supabase user is signed in but is not super_admin. */
+  deniedUser?: AuthUser;
 }
 
 interface GuardOptions { methods: string[]; session: "required" | "optional" | "none"; csrf?: boolean }
@@ -65,16 +68,20 @@ export async function guard(req: Request, context: unknown, opts: GuardOptions):
     if (problem) { await log("authz_denied", { reason: `csrf_${problem}` }); return studioJson({ error: "Forbidden" }, 403); }
   }
 
-  let sid: string | undefined, expiresAt: number | undefined;
+  let sid: string | undefined, user: AuthUser | undefined, deniedUser: AuthUser | undefined;
   if (opts.session !== "none") {
-    const s = await validateSession(req, cfg, ctx, store);
-    if (s.ok) { sid = s.sid; expiresAt = s.expiresAt; }
-    else if (opts.session === "required") {
-      await log("authz_denied", { reason: `session_${s.reason}` });
-      return studioJson({ error: "Authentication required" }, 401);
+    // Every protected request is verified with Supabase; there is no other way in.
+    const s = await validateSession(req, cfg);
+    if (s.ok) { sid = s.sid; user = s.user; }
+    else {
+      deniedUser = s.user;
+      if (opts.session === "required") {
+        await log("authz_denied", { reason: `session_${s.reason}` });
+        return s.reason === "not_super_admin" ? studioJson({ error: "Forbidden" }, 403) : studioJson({ error: "Authentication required" }, 401);
+      }
     }
   }
-  return { req, cfg, ctx, store, github: createGithub(cfg), log, sid, expiresAt };
+  return { req, cfg, ctx, store, github: createGithub(cfg), log, sid, user, deniedUser };
 }
 
 /**

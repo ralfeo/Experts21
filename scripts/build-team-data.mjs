@@ -65,7 +65,7 @@ const GROUPS = [
   ["Weather, demand & markets", ["meteorologist", "load-forecasting-analyst", "energy-market-analyst", "generation-dispatch-analyst"]],
   ["Risk, finance & compliance", ["commodity-risk-analyst", "financial-analyst", "regulatory-compliance-specialist", "supply-reliability-specialist"]],
   ["Business, insight & quality", ["bi-data-analytics-specialist", "business-strategy-revenue-analyst", "market-strategy-analyst", "calculation-auditor", "research-librarian"]],
-  ["Technical development team", ["product-manager", "software-architect", "creative-director", "ux-ui-designer", "ui-designer-apple-liquid-glass", "ux-designer-apple-hig", "frontend-engineer", "backend-engineer", "data-engineer", "gis-engineer", "network-simulation-engineer", "visualization-engineer", "ai-integration-engineer", "security-engineer", "qa-engineer", "devops-engineer"]],
+  ["Technical development team", ["product-manager", "software-architect", "creative-director", "ux-ui-designer", "ui-designer-apple-liquid-glass", "ux-designer-apple-hig", "frontend-engineer", "backend-engineer", "data-engineer", "gis-engineer", "network-simulation-engineer", "visualization-engineer", "ai-integration-engineer", "security-engineer", "qa-engineer", "devops-engineer", "supabase-auth-engineer"]],
 ];
 const groupOf = (id) => GROUPS.find(([, ids]) => ids.includes(id))?.[0] ?? "Other experts";
 const order = GROUPS.flatMap(([, ids]) => ids);

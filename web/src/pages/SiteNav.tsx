@@ -1,6 +1,6 @@
 // Shared top navigation: brand plus the five destinations, in the same glass style on every page except the landing
 // hero (styled by the landing page itself) and the control center (its command bar carries the same links).
-export type RouteId = "landing" | "chat" | "gas-ops" | "workforce" | "studio" | "how-it-works" | "resources" | "challenge";
+export type RouteId = "landing" | "chat" | "gas-ops" | "workforce" | "studio" | "how-it-works" | "resources" | "challenge" | "account";
 
 export const ROUTES: { id: RouteId; hash: string; label: string; title: string }[] = [
   { id: "landing", hash: "#/", label: "Home", title: "Home" },
@@ -10,10 +10,13 @@ export const ROUTES: { id: RouteId; hash: string; label: string; title: string }
   { id: "studio", hash: "#/studio", label: "Studio", title: "Technical Development Studio" },
   { id: "how-it-works", hash: "#/how-it-works", label: "How it works", title: "How it works" },
   { id: "resources", hash: "#/resources", label: "Resources", title: "Resources" },
+  { id: "account", hash: "#/account", label: "Sign in", title: "Account" }, // optional; nothing public needs it
   { id: "challenge", hash: "#/challenge", label: "Power Challenge", title: "Power Challenge" }, // full-screen experience, not in the nav bar
 ];
 
 export function routeFromHash(hash: string): RouteId {
+  // Supabase email links (confirmation, password reset, errors) return as #access_token=… or #error=….
+  if (/(^|[#&/])(access_token|error_code|error_description)=/.test(hash)) return "account";
   const h = hash.replace(/^#\/?/, "").split(/[?#]/)[0];
   return (ROUTES.find((r) => r.id !== "landing" && r.id === h || (r.id !== "landing" && h.startsWith(r.id + "/")))?.id) ?? "landing";
 }

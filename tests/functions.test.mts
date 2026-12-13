@@ -66,12 +66,12 @@ describe("calculator tool", () => {
 });
 
 describe("team data compiled from the repository", () => {
-  test("21 public SMEs + 16 technical agents (server-side only), 31 skills and knowledge folders are bundled", () => {
+  test("21 public SMEs + 17 technical agents (server-side only), 32 skills and knowledge folders are bundled", () => {
     assert.equal(team.agents.length, 21, "team.agents holds public agents only");
     assert.ok(team.agents.every((a) => a.audience === "public"));
-    assert.equal(team.technicalAgents.length, 16);
+    assert.equal(team.technicalAgents.length, 17);
     assert.ok(team.technicalAgents.every((a) => a.audience === "technical" && a.group === "Technical development team"));
-    assert.equal(Object.keys(team.skills).length, 31);
+    assert.equal(Object.keys(team.skills).length, 32);
     assert.ok(team.agents.every((a) => a.group !== "Other experts" && a.group !== "Technical development team"), "every public agent has a public sidebar group");
     assert.ok(team.research.some((d) => d.path === "docs/research/florida-energy-market-research.md"));
     for (const a of [...team.agents, ...team.technicalAgents]) {
