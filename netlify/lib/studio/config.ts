@@ -51,8 +51,11 @@ export function loadStudioConfig(deployContext: string | undefined, env: NodeJS.
   const bad = (code: string): ConfigCheck => ({ ok: false, status: 503, code });
 
   const allowed = (env.STUDIO_ALLOWED_CONTEXTS ?? "branch-deploy,dev").split(",").map((s) => s.trim()).filter(Boolean);
-  // Production is never a Studio context, whatever STUDIO_ALLOWED_CONTEXTS says.
-  if (!deployContext || deployContext === "production" || !allowed.includes(deployContext)) return bad("context");
+  // Production is refused unless the site owner opts in with STUDIO_ALLOW_PRODUCTION_CONTEXT=true AND lists
+  // "production" in STUDIO_ALLOWED_CONTEXTS. Use this only on a separate site whose production branch is the
+  // development branch (energyiq-gasops); never on energyiq1. Commits still go only to STUDIO_TARGET_BRANCH, and main is refused.
+  const prodOptIn = env.STUDIO_ALLOW_PRODUCTION_CONTEXT === "true";
+  if (!deployContext || (deployContext === "production" && !prodOptIn) || !allowed.includes(deployContext)) return bad("context");
 
   const passwordHash = parseScryptHash(env.CONSOLE_PASSWORD_HASH);
   if (!passwordHash) return bad("password_hash");

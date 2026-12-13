@@ -36,7 +36,7 @@ const BASE_ENV: Record<string, string> = {
   STUDIO_ENABLED: "true", CONSOLE_PASSWORD_HASH: PASSWORD_HASH, SESSION_SECRET, GITHUB_TOKEN: TOKEN,
   GITHUB_REPO: "acme/energyiq", ANTHROPIC_API_KEY: API_KEY,
 };
-const MANAGED = [...Object.keys(BASE_ENV), "STUDIO_TARGET_BRANCH", "STUDIO_ALLOW_MAIN", "STUDIO_COMMITS_ENABLED", "STUDIO_ALLOWED_CONTEXTS", "STUDIO_DAILY_TOKEN_CAP", "STUDIO_DAILY_CHAT_CAP", "STUDIO_DAILY_PROPOSAL_CAP", "STUDIO_DAILY_APPROVAL_CAP", "APP_PASSWORD"];
+const MANAGED = [...Object.keys(BASE_ENV), "STUDIO_TARGET_BRANCH", "STUDIO_ALLOW_MAIN", "STUDIO_COMMITS_ENABLED", "STUDIO_ALLOWED_CONTEXTS", "STUDIO_DAILY_TOKEN_CAP", "STUDIO_DAILY_CHAT_CAP", "STUDIO_DAILY_PROPOSAL_CAP", "STUDIO_DAILY_APPROVAL_CAP", "APP_PASSWORD", "STUDIO_ALLOW_PRODUCTION_CONTEXT"];
 function resetEnv(patch: Record<string, string | undefined> = {}) {
   for (const k of MANAGED) delete process.env[k];
   Object.assign(process.env, BASE_ENV);
@@ -236,6 +236,12 @@ describe("case 1: fail-closed configuration", () => {
     for (const c of ["production", "deploy-preview", ""]) assert.equal((await call(sessionFn, "/api/studio/session", "GET", { deploy: c })).status, 503, c);
     resetEnv({ STUDIO_ALLOWED_CONTEXTS: "production,branch-deploy" });
     assert.equal((await call(sessionFn, "/api/studio/session", "GET", { deploy: "production" })).status, 503, "production is never allowed");
+    resetEnv({ STUDIO_ALLOWED_CONTEXTS: "production", STUDIO_ALLOW_PRODUCTION_CONTEXT: "true" });
+    assert.equal((await call(sessionFn, "/api/studio/session", "GET", { deploy: "production" })).status, 200, "explicit opt-in on a dev-branch site");
+    resetEnv({ STUDIO_ALLOW_PRODUCTION_CONTEXT: "true" });
+    assert.equal((await call(sessionFn, "/api/studio/session", "GET", { deploy: "production" })).status, 503, "opt-in alone is not enough");
+    resetEnv({ STUDIO_ALLOWED_CONTEXTS: "production", STUDIO_ALLOW_PRODUCTION_CONTEXT: "true", STUDIO_TARGET_BRANCH: "main" });
+    assert.equal((await call(sessionFn, "/api/studio/session", "GET", { deploy: "production" })).status, 503, "main still refused");
     resetEnv({ STUDIO_ALLOWED_CONTEXTS: "dev" });
     assert.equal((await call(sessionFn, "/api/studio/session", "GET", { deploy: "dev" })).status, 200);
   });
