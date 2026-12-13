@@ -724,6 +724,63 @@ describe("Studio chat runner", () => {
     assert.ok(results[40].is_error && /READ_LIMIT/.test(results[40].content));
   });
 
+  test("op edit applies find-and-replace edits server-side and creates a normal proposal", async () => {
+    const edit = { summary: "Small edit", files: [{ path: "docs/note.md", op: "edit", edits: [{ old_text: "line two", new_text: "line two EDITED" }] }] };
+    const { rec, cookie } = await chat([
+      { content: [toolUse("t1", "propose_change", edit)], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "Proposed." }], stop_reason: "end_turn" },
+    ]);
+    assert.equal(rec.proposals.length, 1);
+    const p = (await call(proposalsFn, `/api/studio/proposals/${rec.proposals[0].id}`, "GET", { cookie }).then((r) => r.json())).proposal;
+    assert.equal(p.files[0].op, "update");
+    assert.match(p.files[0].diff, /^\+line two EDITED$/m);
+    assert.match(p.files[0].diff, /^-line two$/m);
+  });
+  test("edits that are missing, ambiguous or on blocked paths are refused with a clear tool error", async () => {
+    gh.commitFiles({ "docs/dup.md": "same\nsame\n" });
+    const bad = (files: unknown[]) => toolUse("t", "propose_change", { summary: "x", files });
+    for (const [files, code] of [
+      [[{ path: "docs/note.md", op: "edit", edits: [{ old_text: "NOT THERE", new_text: "y" }] }], "old_text_not_found"],
+      [[{ path: "docs/dup.md", op: "edit", edits: [{ old_text: "same", new_text: "y" }] }], "old_text_not_unique"],
+      [[{ path: "netlify.toml", op: "edit", edits: [{ old_text: "[build]", new_text: "[x]" }] }], "path_denied"],
+    ] as Array<[unknown[], string]>) {
+      const { fake, rec } = await chat([{ content: [bad(files)], stop_reason: "tool_use" }, { content: [{ type: "text", text: "ok" }], stop_reason: "end_turn" }]);
+      assert.equal(rec.proposals.length, 0);
+      const result = fake.calls[1].messages.at(-1).content.at(-1);
+      assert.equal(result.is_error, true);
+      assert.match(result.content, new RegExp(code));
+    }
+  });
+  test("an output-limit stop gets one continuation instead of losing the turn; tool calls in the cut-off reply are dropped", async () => {
+    const edit = { summary: "Finish", files: [{ path: "docs/note.md", op: "edit", edits: [{ old_text: "line three", new_text: "line 3" }] }] };
+    const { fake, rec } = await chat([
+      { content: [{ type: "text", text: "Starting the rewrite" }, toolUse("cut", "propose_change", { summary: "half" })], stop_reason: "max_tokens" },
+      { content: [toolUse("t2", "propose_change", edit)], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" },
+    ]);
+    assert.equal(rec.proposals.length, 1, "the proposal was created after the continuation");
+    assert.ok(!/cut off\.\]/.test(rec.text), "no cut-off note when the agent recovered");
+    const second = fake.calls[1].messages;
+    assert.ok(!JSON.stringify(second).includes('"cut"'), "the incomplete tool call was discarded");
+    assert.match(JSON.stringify(second.at(-1)), /output length limit/);
+    // a second output-limit stop ends the turn with the note (no runaway loop)
+    const again = await chat([{ content: [{ type: "text", text: "a" }], stop_reason: "max_tokens" }]);
+    assert.equal(again.fake.calls.length, 2);
+    assert.match(again.rec.text, /cut off/);
+  });
+  test("each round marks the newest message for prompt caching (at most one moving breakpoint)", async () => {
+    const { fake } = await chat([
+      { content: [toolUse("t1", "read_repo_file", { path: "docs/note.md" })], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "ok" }], stop_reason: "end_turn" },
+    ]);
+    for (const c of fake.calls) {
+      const marks = JSON.stringify(c.messages).split('"cache_control"').length - 1;
+      assert.equal(marks, 1);
+      assert.ok(JSON.stringify(c.messages.at(-1)).includes("cache_control"));
+      assert.equal(c.max_tokens, 32000);
+    }
+  });
+
   test("public agents and unknown agents are not Studio agents; jobs are private to their session", async () => {
     const { cookie } = await login();
     const fake = scriptedClient([{ content: [{ type: "text", text: "x" }], stop_reason: "end_turn" }]);

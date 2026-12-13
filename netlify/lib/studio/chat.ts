@@ -17,6 +17,9 @@ import type { Agent, ChatTurn, StepEvent, Usage } from "../types.ts";
 
 export const MAX_TOOL_ROUNDS = 12;
 export const MAX_READS_PER_TURN = 40;
+/** After an output-limit stop the agent gets this many chances to finish (with small edits). */
+export const MAX_CONTINUATIONS = 1;
+const MAX_EDITS_PER_FILE = 40;
 const MAX_PROPOSALS_PER_TURN = 3;
 
 type Effort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -31,7 +34,9 @@ const PROPOSE_TOOL = {
   name: "propose_change",
   description:
     "Propose a code or documentation change for the owner to review. You cannot commit: the owner sees the diff and approves or rejects it. Only these paths are allowed: docs/**/*.md, knowledge/**/*.md|txt, web/src/**/*.ts|tsx|css|json|svg (not web/src/generated), web/public/**/*.svg|json|webmanifest, and (high impact) .claude/agents/*.md and .claude/skills/*/SKILL.md. " +
-    "Never touch netlify/**, scripts/**, package files, configs, tests or secrets. Max 10 files, 200 KB each. For update and create give the complete new file content.",
+    "Never touch netlify/**, scripts/**, package files, configs, tests or secrets. Max 10 files, 200 KB each. " +
+    "To change an EXISTING file prefer op \"edit\" with a list of {old_text, new_text} replacements (each old_text must appear exactly once in the current file; include a few surrounding lines to make it unique). " +
+    "Use op \"update\" (complete new content) only for small files, and \"create\" for new files. Keep proposals small and focused.",
   input_schema: {
     type: "object" as const,
     properties: {
@@ -40,7 +45,15 @@ const PROPOSE_TOOL = {
         type: "array",
         items: {
           type: "object",
-          properties: { path: { type: "string" }, op: { type: "string", enum: ["create", "update", "delete"] }, content: { type: "string", description: "Full file content (omit for delete)." } },
+          properties: {
+            path: { type: "string" },
+            op: { type: "string", enum: ["edit", "create", "update", "delete"] },
+            content: { type: "string", description: "Full file content, for create and update only." },
+            edits: {
+              type: "array", description: "For op edit: replacements applied in order to the current file.",
+              items: { type: "object", properties: { old_text: { type: "string" }, new_text: { type: "string" } }, required: ["old_text", "new_text"] },
+            },
+          },
           required: ["path", "op"],
         },
       },
@@ -106,7 +119,7 @@ export async function runStudioChat(
     role: t.role,
     content: i === 0 ? `[Studio chat] The owner is talking to you directly in the Technical Development Studio.\n\n${t.content}` : t.content,
   }));
-  let reads = 0, servedBy = model;
+  let reads = 0, servedBy = model, continuations = 0;
   const system = [
     { type: "text" as const, text: studioSystemPrompt(args.agent), cache_control: { type: "ephemeral" as const } },
     { type: "text" as const, text: STUDIO_ADDENDUM },
@@ -120,9 +133,9 @@ export async function runStudioChat(
     const allowTools = round < MAX_TOOL_ROUNDS;
     const stream = client.beta.messages.stream({
       model,
-      max_tokens: intFromEnv("STUDIO_MAX_TOKENS", 16000),
+      max_tokens: intFromEnv("STUDIO_MAX_TOKENS", 32000), // billed only for tokens actually generated
       system,
-      messages,
+      messages: withCacheBreakpoint(messages),
       ...(allowTools ? { tools: [READ_TOOL, PROPOSE_TOOL] } : {}),
       output_config: { effort: effort() },
       ...fallbackOptions(model),
@@ -150,7 +163,19 @@ export async function runStudioChat(
     if (roundText) texts.push(roundText);
 
     if (msg.stop_reason === "refusal") throw new ChatError(`${args.agent.name}'s model declined this request (refusal). Try rephrasing.`, "refusal");
-    if (msg.stop_reason === "max_tokens") { const note = "\n\n_[Response reached its length limit and was cut off.]_"; texts.push(note); emit({ type: "text", text: note }); break; }
+    if (msg.stop_reason === "max_tokens") {
+      // A cut-off response may end in an incomplete tool call. Drop tool calls, keep the text, and let the
+      // agent finish once with small edits instead of losing the whole turn.
+      if (continuations < MAX_CONTINUATIONS && allowTools && round < MAX_TOOL_ROUNDS) {
+        continuations++;
+        const kept = (msg.content as Array<{ type: string; text?: string }>).filter((b) => b.type === "text" && b.text).map((b) => ({ type: "text" as const, text: b.text! }));
+        messages.push({ role: "assistant", content: kept.length ? kept : [{ type: "text", text: "(response cut off)" }] });
+        messages.push({ role: "user", content: "[Studio] Your last response hit the output length limit before it finished, so any tool call in it was discarded. Continue from where you stopped. Be brief, and for changes to existing files call propose_change with op \"edit\" (small find-and-replace edits) rather than rewriting whole files." });
+        emit({ type: "status", message: `${args.agent.name} is finishing with smaller edits…` });
+        continue;
+      }
+      const note = "\n\n_[Response reached its length limit and was cut off.]_"; texts.push(note); emit({ type: "text", text: note }); break;
+    }
     if (msg.stop_reason !== "tool_use") break;
 
     const results: Anthropic.Beta.Messages.BetaToolResultBlockParam[] = [];
@@ -163,7 +188,8 @@ export async function runStudioChat(
       } else if (block.name === "propose_change") {
         if (proposals.length >= MAX_PROPOSALS_PER_TURN) { content = "TOO_MANY_PROPOSALS: at most 3 proposals per turn."; isError = true; }
         else {
-          const r = await createProposal(d, { agent: args.agent.id, sid: args.sid, input: block.input });
+          const ex = await expandEdits(d, block.input);
+          const r = ex.ok ? await createProposal(d, { agent: args.agent.id, sid: args.sid, input: ex.input }) : { status: 422, body: { code: "edit_failed", errors: ex.errors } as Record<string, unknown> };
           if (r.status === 201) {
             proposals.push({ id: String(r.body.proposalId), contentHash: String(r.body.contentHash) });
             content = `Proposal ${r.body.proposalId} created and waiting for the owner's review. You cannot approve or commit it.`;
@@ -195,4 +221,54 @@ async function readRepoFile(d: ChatDeps, rawPath: unknown, reads: number): Promi
     const code = e instanceof GithubError ? e.code : "github_error";
     return { content: `READ_FAILED (${code})`, isError: true, reads: reads + 1 };
   }
+}
+
+/**
+ * Puts one prompt-cache breakpoint on the newest message, so each tool round re-reads the earlier
+ * conversation (system prompt, files already read) from cache instead of paying full input price.
+ */
+function withCacheBreakpoint(messages: MessageParam[]): MessageParam[] {
+  if (!messages.length) return messages;
+  const out = messages.slice();
+  const last = out[out.length - 1];
+  const blocks = typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : (last.content as unknown as Array<Record<string, unknown>>).slice();
+  if (!blocks.length) return messages;
+  blocks[blocks.length - 1] = { ...blocks[blocks.length - 1], cache_control: { type: "ephemeral" } };
+  out[out.length - 1] = { ...last, content: blocks } as unknown as MessageParam;
+  return out;
+}
+
+/**
+ * Turns op "edit" files into op "update" with the full new content, by applying each {old_text, new_text}
+ * to the file on the development branch. The result then goes through the normal validation, content
+ * scan, diff and approval path, so an edit is exactly as safe as a full-file update.
+ */
+export async function expandEdits(d: Pick<ChatDeps, "github" | "cfg">, input: unknown): Promise<{ ok: true; input: unknown } | { ok: false; errors: Array<{ path?: string; code: string; detail?: string }> }> {
+  const o = (input ?? {}) as { files?: unknown };
+  if (!Array.isArray(o.files)) return { ok: true, input };
+  const errors: Array<{ path?: string; code: string; detail?: string }> = [];
+  const files: unknown[] = [];
+  for (const f of o.files as Array<Record<string, unknown>>) {
+    if (f?.op !== "edit") { files.push(f); continue; }
+    const pc = normalizePath(f.path);
+    if (!pc.ok) { errors.push({ code: pc.reason }); continue; }
+    const path = pc.path;
+    if (!classifyPath(path).allowed || isReadDenied(path)) { errors.push({ path, code: "path_denied" }); continue; }
+    const edits = f.edits;
+    if (!Array.isArray(edits) || edits.length === 0 || edits.length > MAX_EDITS_PER_FILE) { errors.push({ path, code: "edits_missing_or_too_many" }); continue; }
+    let cur: { text: string } | null;
+    try { cur = await d.github.readFile(path, d.cfg.branch); } catch (e) { errors.push({ path, code: e instanceof GithubError ? e.code : "github_error" }); continue; }
+    if (!cur) { errors.push({ path, code: "does_not_exist" }); continue; }
+    let text = cur.text, bad = false;
+    edits.forEach((e: Record<string, unknown>, i: number) => {
+      if (bad) return;
+      if (typeof e?.old_text !== "string" || !e.old_text || typeof e.new_text !== "string") { errors.push({ path, code: "bad_edit", detail: `edit ${i + 1}` }); bad = true; return; }
+      const first = text.indexOf(e.old_text);
+      if (first < 0) { errors.push({ path, code: "old_text_not_found", detail: `edit ${i + 1}: ${e.old_text.slice(0, 80)}` }); bad = true; return; }
+      if (text.indexOf(e.old_text, first + 1) >= 0) { errors.push({ path, code: "old_text_not_unique", detail: `edit ${i + 1}: add surrounding lines` }); bad = true; return; }
+      text = text.slice(0, first) + e.new_text + text.slice(first + e.old_text.length);
+    });
+    if (!bad) files.push({ path, op: "update", content: text });
+  }
+  return errors.length ? { ok: false, errors } : { ok: true, input: { ...(o as object), files } };
 }
