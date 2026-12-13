@@ -18,6 +18,8 @@ This folder is the first deliverable requested before major changes: a revised t
 | 9 | Academic assignment compliance checklist | [09-assignment-compliance-checklist.md](09-assignment-compliance-checklist.md) |
 | 10 | External service requirements and costs | [10-external-services-and-costs.md](10-external-services-and-costs.md) |
 | – | Team contributions, decisions and open questions | [11-team-contributions-and-decisions.md](11-team-contributions-and-decisions.md) |
+| – | Sprint 2: which agents built and tested what, waves and hand-offs | [12-sprint-2-contributions.md](12-sprint-2-contributions.md) |
+| – | Specs and decisions: UX, visual/motion, Studio security, branch deploy and env vars, decision records | [spec-control-center-ux.md](spec-control-center-ux.md), [spec-visual-and-motion.md](spec-visual-and-motion.md), [studio-security-spec.md](studio-security-spec.md), [netlify-branch-deploy-and-env.md](netlify-branch-deploy-and-env.md), [decisions.md](decisions.md) |
 
 ## Try the prototype
 - Locally: `npm ci && npm run build && npx vite preview`, then open `http://localhost:4173/#/gas-ops` (map and simulation need no server; "Ask an expert" needs `netlify dev` and an API key).
