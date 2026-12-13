@@ -58,7 +58,7 @@ function Root() {
   }, [r]);
 
   const showChallenge = r === "challenge" || (r === "landing" && intro);
-  const hero = r === "landing" || r === "challenge"; // the landing hero is styled by the landing page itself
+  const hero = showChallenge; // the full-screen Power Challenge (and its first-visit opening) has no nav bar
   const own = r === "gas-ops"; // the control center's command bar carries the same links
   const fallback = <div className="gx-loading" role="status">Loading…</div>;
   const content = <PageTransition routeKey={showChallenge ? "challenge" : r}><Suspense fallback={fallback}><Page id={showChallenge ? "challenge" : r} onExit={onExit} /></Suspense></PageTransition>;
@@ -66,7 +66,7 @@ function Root() {
   return (
     <div className="site-shell">
       <SiteNav current={r} />
-      <main ref={main} id="site-main" tabIndex={-1} className={`site-main ${r === "how-it-works" || r === "resources" || r === "workforce" ? "page" : r === "chat" ? "fill" : ""}`}>{content}</main>
+      <main ref={main} id="site-main" tabIndex={-1} className={`site-main ${r === "how-it-works" || r === "resources" || r === "workforce" ? "page" : r === "chat" || r === "landing" ? "fill" : ""}`}>{content}</main>
       <IosInstallHint />
     </div>
   );

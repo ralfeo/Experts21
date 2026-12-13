@@ -8,6 +8,7 @@ const assert = (c, m) => { if (!c) throw new Error("FAIL: " + m); console.log("P
 (async () => {
   const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: shots ? 2 : 1, serviceWorkers: "allow" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("eiq.intro.v1", "done"); } catch { /* ignore */ } }); // returning visitor: "#/" is the landing page
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -16,7 +17,7 @@ const assert = (c, m) => { if (!c) throw new Error("FAIL: " + m); console.log("P
   // ---------- routes and shared nav ----------
   await page.goto(base + "/#/");
   await page.waitForSelector("#site-main .ui-page *");
-  assert(!(await page.locator("header.site-nav").count()), "landing hero has no shared nav overlay");
+  assert(await page.locator("header.site-nav").count() === 1, "landing renders with the shared nav");
   for (const [hash, h1, nav] of [["#/how-it-works", /How EnergyIQ works/, true], ["#/resources", /^Resources$/, true]]) {
     await page.goto(base + "/" + hash);
     await page.getByRole("heading", { level: 1, name: h1 }).waitFor();

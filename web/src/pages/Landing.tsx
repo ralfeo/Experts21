@@ -196,12 +196,12 @@ function drawNode(ctx: CanvasRenderingContext2D, kind: Node["kind"], x: number, 
 /* ---------------- storyboard ---------------- */
 interface Beat { n: number; title: string; time: string; text: string; caption: string }
 const BEATS: Beat[] = [
-  { n: 1, title: "Wellhead", time: "0-4 s", text: "Supply pools wake and the first scheduled quantities begin to move.", caption: "A supply pool delivers a scheduled quantity into the system." },
-  { n: 2, title: "Gathering and compression", time: "4-8 s", text: "Flows merge, compressors spin up and the line widens as volume builds.", caption: "Two flows merge at a compressor and the pipe widens." },
-  { n: 3, title: "The long haul", time: "8-13 s", text: "Gas travels the Gulf Coast corridor toward the utility's plants.", caption: "A long haul across state lines on one operational view." },
-  { n: 4, title: "The pinch", time: "13-17 s", text: "A segment is restricted. Gabriel and Penelope see it first: capacity falls and the shortfall appears.", caption: "Constraint: the segment turns amber and scheduled flow slows." },
-  { n: 5, title: "The reroute", time: "17-21 s", text: "IQ screens alternatives for physical and contractual feasibility, then lights the one that works.", caption: "Feasible alternative route drawn in green." },
-  { n: 6, title: "The power plant", time: "21-25 s", text: "The plant stays supplied. The KPI strip resolves and the team has a decision to review.", caption: "Plant supplied; KPIs resolve (hypothetical scenario)." },
+  { n: 1, title: "Gas is found", time: "Step 1", text: "It starts deep underground. Gas is pumped from wells and sold to power companies.", caption: "A gas field sends gas into the system." },
+  { n: 2, title: "Gas joins the flow", time: "Step 2", text: "Small streams merge into bigger pipelines. Pumping stations keep it moving.", caption: "Two streams merge and the pipe widens." },
+  { n: 3, title: "The long trip", time: "Step 3", text: "The gas travels across several states by pipeline to reach Florida. It's the highway behind your electric bill.", caption: "A long pipeline route across the Gulf Coast." },
+  { n: 4, title: "A traffic jam", time: "Step 4", text: "A pipeline slows down, like a closed lane on a highway. The scheduling team spots it and works out how much gas is missing.", caption: "The restricted section turns amber and flow slows." },
+  { n: 5, title: "A detour", time: "Step 5", text: "The AI team looks for another route with room, and checks that it can really carry the gas. The workable detour lights up green.", caption: "A workable detour is drawn in green." },
+  { n: 6, title: "Lights stay on", time: "Step 6", text: "The plant gets its gas and turns it into electricity for your lights, your coffee maker and your air conditioning.", caption: "Plant supplied, in a hypothetical scenario." },
 ];
 
 function BeatVisual({ n, on }: { n: number; on: boolean }) {
@@ -247,9 +247,9 @@ function BeatVisual({ n, on }: { n: number; on: boolean }) {
 function Kpis({ on }: { on: boolean }) {
   return (
     <dl className="ln-kpis" aria-label="Illustrative KPIs, hypothetical scenario">
-      <div><dt>Scheduled</dt><dd><AnimatedNumber value={on ? 412000 : 0} durationMs={1400} /> <small>MMBtu/d</small></dd></div>
-      <div><dt>Shortfall</dt><dd><AnimatedNumber value={on ? 0 : 65000} durationMs={1400} /> <small>MMBtu/d</small></dd></div>
-      <div><dt>Reroute capacity</dt><dd>up to <AnimatedNumber value={on ? 35000 : 0} durationMs={1400} /></dd></div>
+      <div><dt>Gas planned</dt><dd><AnimatedNumber value={on ? 412000 : 0} durationMs={1400} /> <small>units a day</small></dd></div>
+      <div><dt>Gas missing</dt><dd><AnimatedNumber value={on ? 0 : 65000} durationMs={1400} /> <small>units a day</small></dd></div>
+      <div><dt>Detour can carry up to</dt><dd><AnimatedNumber value={on ? 35000 : 0} durationMs={1400} /></dd></div>
     </dl>
   );
 }
@@ -300,6 +300,7 @@ export function Landing() {
   const reduced = useReducedMotion();
   const [phase, setPhase] = useState(0);
   const [teamRef, teamOn] = useReveal<HTMLElement>();
+  const [playRef, playOn] = useReveal<HTMLElement>();
   const [endRef, endOn] = useReveal<HTMLDivElement>();
   const ph = PHASES[phase];
   return (
@@ -308,47 +309,59 @@ export function Landing() {
         <HeroCanvas reduced={reduced} onPhase={setPhase} />
         <div className="ln-vignette" aria-hidden="true" />
         <div className="ln-hero-inner">
-          <p className="ln-over ln-in" style={{ "--i": 0 } as CSSProperties}>ENERGYIQ | INTELLIGENT ENERGY OPERATIONS</p>
+          <p className="ln-over ln-in" style={{ "--i": 0 } as CSSProperties}>ENERGYIQ | SEE HOW ENERGY WORKS</p>
           <h1 className="ln-h1 ln-in" style={{ "--i": 1 } as CSSProperties}>From Purchase<br />to <em>Power.</em></h1>
-          <p className="ln-sub ln-in" style={{ "--i": 2 } as CSSProperties}>Every time you turn on a light, an entire network of people, decisions and infrastructure is working behind the scenes. Discover how natural gas is purchased, transported and delivered to help keep our communities powered.</p>
+          <p className="ln-sub ln-in" style={{ "--i": 2 } as CSSProperties}>Every light you switch on, every cup of coffee and every cool room depends on natural gas that is bought, shipped hundreds of miles and turned into electricity at a power plant. EnergyIQ lets you watch that journey, and try running it yourself.</p>
           <div className="ln-cta ln-in" style={{ "--i": 3 } as CSSProperties}>
-            <a className="ln-btn primary" href="#/gas-ops">Launch Operations Center<span aria-hidden="true" style={{ marginLeft: 8 }}>&rarr;</span></a>
-            <a className="ln-btn" href="#/chat">Meet the AI Workforce</a>
+            <a className="ln-btn primary" href="#/challenge">Take the Power Challenge<span aria-hidden="true" style={{ marginLeft: 8 }}>&rarr;</span></a>
+            <a className="ln-btn" href="#/gas-ops">Explore the Operations Center</a>
             <a className="ln-btn ghost" href="#/how-it-works">How it works</a>
           </div>
           <div className="ln-glass ln-in" style={{ "--i": 4 } as CSSProperties}>
             <span className="ln-dot" data-phase={phase} aria-hidden="true" />
-            <span className="ln-glass-t">Interactive Natural Gas Operations Simulation</span>
+            <span className="ln-glass-t">A hands-on simulation with hypothetical numbers.</span>
           </div>
         </div>
         <div className="ln-orb"><IQOrb state={reduced ? "idle" : ph.orb} size={64} label="IQ companion (decorative)" /></div>
-        <p className="ln-chip">Animated particles show scheduled flow, not tracked molecules. Speed is not transit time.</p>
+        <p className="ln-chip">Moving dots show planned gas flow, not real gas. Speed is for show.</p>
         <a className="ln-scroll" href="#ln-story" onClick={e => { e.preventDefault(); document.getElementById("ln-story")?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" }); }} aria-label="Scroll to the story"><span aria-hidden="true" /></a>
       </header>
 
       <main>
+        <section ref={playRef} className="ln-sec ln-playwrap" aria-labelledby="ln-play-h">
+          <div className={`ln-play${playOn ? " is-in" : ""}`}>
+            <p className="ln-over">Play the scenario</p>
+            <h2 id="ln-play-h">Can You Keep Florida's Lights On?</h2>
+            <p className="ln-lead">A heat wave hits. A pipeline slows. You decide what happens next. Four short questions, no jargon, and you'll see how the power behind your lights really works.</p>
+            <p className="ln-play-meta">4 questions · About 60–90 seconds · No industry experience needed</p>
+            <a className="ln-btn primary ln-play-btn" href="#/challenge">Start the Power Challenge<span aria-hidden="true"> →</span></a>
+            <p className="ln-play-note">A hypothetical scenario for learning. Nothing is guaranteed.</p>
+          </div>
+        </section>
+
         <section id="ln-story" className="ln-sec" aria-labelledby="ln-story-h">
-          <p className="ln-over">One scenario, six beats</p>
-          <h2 id="ln-story-h">Follow one scheduled gas day</h2>
-          <p className="ln-lead">A hypothetical constraint, a feasible reroute, and a plant that stays supplied.</p>
+          <p className="ln-over">The journey</p>
+          <h2 id="ln-story-h">From gas well to light switch</h2>
+          <p className="ln-lead">Follow one day in a hypothetical scenario: gas is bought, shipped, hits a snag, and still reaches the power plant.</p>
           <ol className="ln-beats">
             {BEATS.map(b => (
               <BeatRow key={b.n} beat={b}>
                 {b.n === 4 && <div className="ln-avs"><AgentAvatar agent="gas-scheduler" size={44} /><AgentAvatar agent="pipeline-transportation-specialist" size={44} /></div>}
-                {b.n === 6 && <div ref={endRef}><Kpis on={endOn} /></div>}
+                {b.n === 6 && <div ref={endRef}><Kpis on={endOn} /><p className="ln-kpi-note">Hypothetical numbers for learning.</p></div>}
               </BeatRow>
             ))}
           </ol>
         </section>
 
         <section ref={teamRef} className={`ln-sec ln-team${teamOn ? " is-in" : ""}`} aria-labelledby="ln-team-h">
-          <p className="ln-over">The team</p>
-          <h2 id="ln-team-h">Eight specialists. One conversation.</h2>
-          <p className="ln-lead">Illustrative AI experts, not real people. Hover to get their attention.</p>
+          <p className="ln-over">Your AI Workforce</p>
+          <h2 id="ln-team-h">A team of AI experts, ready to help</h2>
+          <p className="ln-lead">Each one handles a real job: buying gas, planning delivery, watching the weather, checking costs. Ask them anything. They are AI characters, not real people, and they support human decisions.</p>
           <div className="ln-members">{TEAM.map(k => <TeamMember key={k} k={k} />)}</div>
           <div className="ln-cta center">
-            <a className="ln-btn primary" href="#/gas-ops">Launch Operations Center<span aria-hidden="true" style={{ marginLeft: 8 }}>&rarr;</span></a>
-            <a className="ln-btn" href="#/chat">Meet the AI Workforce</a>
+            <a className="ln-btn primary" href="#/workforce">Meet the AI Workforce</a>
+            <a className="ln-btn" href="#/gas-ops">Explore the Operations Center</a>
+            <a className="ln-btn ghost" href="#/chat">Chat with an expert</a>
           </div>
         </section>
       </main>
@@ -356,7 +369,7 @@ export function Landing() {
       <footer className="ln-foot">
         <p><strong>HYPOTHETICAL.</strong> The simulation, pipelines, capacities, rights and prices shown are hypothetical and for demonstration; no real trades, nominations or purchases occur.
           Animated particles illustrate scheduled flow, not tracked molecules. Animation speed is not physical transit time.</p>
-        <nav aria-label="Footer"><a href="#/resources">Resources</a><a href="#/how-it-works">How it works</a><a href="#/chat">Expert chat</a><a href="#/workforce">AI Workforce</a><a href="#/challenge">Replay the Power Challenge</a></nav>
+        <nav aria-label="Footer"><a href="#/resources">Resources</a><a href="#/how-it-works">How it works</a><a href="#/chat">Expert chat</a><a href="#/workforce">AI Workforce</a><a href="#/challenge">Power Challenge</a></nav>
       </footer>
     </div>
   );
