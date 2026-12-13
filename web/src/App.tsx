@@ -118,7 +118,7 @@ export default function App() {
       </header>
       {loadError && <div className="banner offline" role="status" title={loadError}>{ASK_OFFLINE}. Run the app with <code>netlify dev</code> or deploy it to Netlify to chat with the experts.</div>}
       {config && !config.apiKeyConfigured && <div className="banner error">ANTHROPIC_API_KEY is not set on the server. Add it in Netlify (Site configuration → Environment variables) and redeploy.</div>}
-      {config && !config.passwordRequired && <div className="banner warn">Open access: anyone with this URL can use the app and your Anthropic API credits. Set APP_PASSWORD in Netlify to require a password.</div>}
+      {config && !config.passwordRequired && <div className="banner offline" role="note">Public demo: chat with the energy experts freely. Usage is limited per visitor to keep the service available. Simulated figures are hypothetical.</div>}
       <div className="layout">
         <Sidebar active={active} onSelect={select} config={config} busy={busy} open={sidebarOpen} />
         <main className="chat">
