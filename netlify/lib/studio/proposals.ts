@@ -2,7 +2,6 @@
 // Approve flow (spec section 4): kill switches -> step-up password -> CAS pending->approving ->
 // revalidate + contentHash -> stale check -> blobs/tree/commit/ref (force:false) -> committed/stale.
 // Agents have no tool that can approve or commit; only an authenticated human request reaches approve().
-import type { AuthUser } from "../supabase-auth.ts";
 import { randomUUID } from "node:crypto";
 import { stepUp } from "./auth.ts";
 import type { StudioCtx } from "./auth.ts";
@@ -30,7 +29,7 @@ export interface Proposal {
   files: ProposalFile[]; contentHash: string; commitSha?: string; reason?: string;
 }
 
-export interface ProposalDeps { cfg: StudioConfig; store: StudioStore; github: GithubApi; log: AuditLog; ctx: StudioCtx; user?: AuthUser }
+export interface ProposalDeps { cfg: StudioConfig; store: StudioStore; github: GithubApi; log: AuditLog; ctx: StudioCtx }
 export interface Result { status: number; body: Record<string, unknown> }
 
 const key = (id: string) => `proposals/${id}`;

@@ -10,12 +10,11 @@ Dated records of the product owner's decisions, kept for Guide B, Step 7 (p.12�
 | D-004 | 2026-12 | **MapLibre GL JS + deck.gl** approved as the initial mapping stack; keep evaluating connected GIS and design plugins. | Product owner | Approved | gis-engineer and visualization-engineer build on it (see `docs/research/platform/maplibre-deckgl.md`). |
 | D-005 | 2026-12 | **No merge to production** without the owner's personal review and approval. No paid services; no credentials exposed. | Product owner | Standing rule | Agents never merge or push to `main`; the orchestrator commits each wave on the development branch only. |
 | D-006 | 2026-12 | **Studio commits go to the development branch**, never to `main`. | Product owner | Approved | Studio server functions must hard-code or validate the target branch; security-engineer reviews this control. |
-| D-007 | 2026-12-13 | **Supabase email/password authentication** (free project "EnergyIQ") for assignment Step 11. Studio access requires role `super_admin` in `public.profiles`, verified with Supabase on every request; the former Studio password gate is retired. Public pages stay open without an account. Google OAuth deferred. | Product owner | Approved | `supabase-auth-engineer` (Imani) created; only the URL and publishable key are used (no secret key); see `docs/digital-twin/supabase-auth-setup.md`. |
 
 ## How the team works (summary)
 - The orchestrator (Olivia) runs independent experts in **parallel waves** and dependent ones in sequence (`sprint-2-brief.md`).
 - Every **hand-off goes through the orchestrator**: experts report to it, and it routes requests for changes outside an agent's owned files.
 - Decisions taken during a wave are added to this table with an ID, date, owner and consequences.
 
-## `supabase-auth-engineer` (created 2026-12-13)
-Guide B, Step 11 (p.27–29) calls for a `supabase-auth-engineer` agent. Created after the owner chose Supabase (D-007): **Imani**, opus, read/write tools, skills `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards` and the new `supabase-auth-and-rls`, knowledge folder `knowledge/supabase-auth-engineer/`.
+## Planned, not yet created: `supabase-auth-engineer`
+Guide B, Step 11 (p.27–29) calls for a `supabase-auth-engineer` agent (an authentication and identity specialist). EnergyIQ has **not** created this agent yet: the owner has not chosen an identity provider, and D-005 rules out paid services for now. Until then, `security-engineer` (Sasha) designs authentication and `backend-engineer` (Bruno) builds it on Netlify. When the owner picks a provider, meta-agent will create `supabase-auth-engineer` (or a provider-neutral equivalent) following `agent-and-skill-authoring`, with read/write tools, the `secure-delivery-and-change-control` skill and a `knowledge/` folder, and will record that decision here.

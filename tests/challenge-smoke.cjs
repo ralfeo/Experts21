@@ -10,10 +10,9 @@ const KEY = "eiq.intro.v1";
 let fails = 0;
 const check = (ok, m) => { console.log((ok ? "PASS: " : "FAIL: ") + m); if (!ok) fails++; };
 
-// Answer text as rewritten by the owner-approved Studio proposal (commit fcf5d5e).
-const BEST = [/They make much more electricity/, /Through long underground pipelines/, /Buy 35,000 units/, /Pay the extra for gas/];
-const PARTIAL = [/Solar and wind easily/, /Trucks bring it/, /Make less electricity/, /Buy only some of it/];
-const WRONG = [/Nothing\. Plants run/, /stockpiled at the plant/, /Buy the cheapest gas/, /Switch to the cheapest fuel/];
+const BEST = [/Demand rises sharply/, /Through interstate/, /Buy 35,000/, /Pay the extra cost/];
+const PARTIAL = [/Demand rises, but solar/, /Trucks or tankers/, /Cut electricity/, /Buy only part/];
+const WRONG = [/Not much changes/, /It is stored/, /Buy the cheapest/, /Switch to the cheapest/];
 
 async function newCtx(browser, w, h, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, ...opts });

@@ -14,9 +14,9 @@
 // Endpoints
 //  GET  /api/studio/session
 //       200 SessionResponse                                   (no session needed)
-//  Authentication: every request sends Authorization: Bearer <Supabase access token>. The server verifies
-//  it with Supabase and requires role super_admin in public.profiles (403 for a signed-in ordinary user).
-//  There is no password login endpoint any more (the former /api/studio/login is removed).
+//  POST /api/studio/login          body { password }
+//       200 { authenticated: true } + Set-Cookie | 400 | 401 { error } wrong password | 429 { error } locked out
+//       (each failed attempt takes ~1 s; 5 failures lock the IP, 20 in an hour lock everyone)
 //  POST /api/studio/logout         body {} (any JSON object)
 //       200 { authenticated: false } + cookie cleared
 //  GET  /api/studio/roster         (session)
@@ -51,8 +51,6 @@
 
 export interface SessionResponse {
   authenticated: boolean;
-  /** true when a valid Supabase user is signed in but is not super_admin (authenticated stays false) */
-  signedIn?: boolean; email?: string; role?: "user" | "super_admin";
   /** present when authenticated */
   expiresAt?: number; idleTimeoutMinutes?: number; branch?: string; commitsEnabled?: boolean;
   caps?: { tokens: number; chats: number; proposals: number; approvals: number };

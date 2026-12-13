@@ -3,7 +3,8 @@
 // Anthropic client. No network, no key, no cost.
 import { before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, scryptSync } from "node:crypto";
+import loginFn from "../netlify/functions/studio-login.mts";
 import logoutFn from "../netlify/functions/studio-logout.mts";
 import sessionFn from "../netlify/functions/studio-session.mts";
 import rosterFn from "../netlify/functions/studio-roster.mts";
@@ -11,8 +12,7 @@ import auditFn from "../netlify/functions/studio-audit.mts";
 import proposalsFn from "../netlify/functions/studio-proposals.mts";
 import chatBgFn from "../netlify/functions/studio-chat-background.mts";
 import chatStatusFn from "../netlify/functions/studio-chat-status.mts";
-import { setFailDelay } from "../netlify/lib/studio/auth.ts";
-import { setSupabaseFetch } from "../netlify/lib/supabase-auth.ts";
+import { COOKIE_NAME, setFailDelay, signCookie } from "../netlify/lib/studio/auth.ts";
 import { setChatClientFactory } from "../netlify/lib/studio/chat.ts";
 import { loadStudioConfig } from "../netlify/lib/studio/config.ts";
 import { unifiedDiff } from "../netlify/lib/studio/diff.ts";
@@ -29,15 +29,14 @@ const TOKEN = "tok_" + randomBytes(24).toString("hex"); // fake; never a real cr
 const SESSION_SECRET = randomBytes(32).toString("base64url");
 const API_KEY = "sk-test-" + randomBytes(12).toString("hex");
 
-const SB_URL = "https://proj.supabase.test";
-const SB_KEY = "sb_publishable_" + randomBytes(12).toString("hex");
-const LEGACY_HASH = "scrypt$32768$8$1$" + randomBytes(16).toString("base64") + "$" + randomBytes(32).toString("base64"); // retired gate
+const salt = randomBytes(16);
+const PASSWORD_HASH = ["scrypt", 32768, 8, 1, salt.toString("base64"), scryptSync(PASSWORD, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("base64")].join("$");
 
 const BASE_ENV: Record<string, string> = {
-  STUDIO_ENABLED: "true", SUPABASE_URL: SB_URL, SUPABASE_PUBLISHABLE_KEY: SB_KEY, SESSION_SECRET, GITHUB_TOKEN: TOKEN,
+  STUDIO_ENABLED: "true", CONSOLE_PASSWORD_HASH: PASSWORD_HASH, SESSION_SECRET, GITHUB_TOKEN: TOKEN,
   GITHUB_REPO: "acme/energyiq", ANTHROPIC_API_KEY: API_KEY,
 };
-const MANAGED = [...Object.keys(BASE_ENV), "STUDIO_TARGET_BRANCH", "STUDIO_ALLOW_MAIN", "STUDIO_COMMITS_ENABLED", "STUDIO_ALLOWED_CONTEXTS", "STUDIO_DAILY_TOKEN_CAP", "STUDIO_DAILY_CHAT_CAP", "STUDIO_DAILY_PROPOSAL_CAP", "STUDIO_DAILY_APPROVAL_CAP", "APP_PASSWORD", "STUDIO_ALLOW_PRODUCTION_CONTEXT", "CONSOLE_PASSWORD_HASH"];
+const MANAGED = [...Object.keys(BASE_ENV), "STUDIO_TARGET_BRANCH", "STUDIO_ALLOW_MAIN", "STUDIO_COMMITS_ENABLED", "STUDIO_ALLOWED_CONTEXTS", "STUDIO_DAILY_TOKEN_CAP", "STUDIO_DAILY_CHAT_CAP", "STUDIO_DAILY_PROPOSAL_CAP", "STUDIO_DAILY_APPROVAL_CAP", "APP_PASSWORD", "STUDIO_ALLOW_PRODUCTION_CONTEXT"];
 function resetEnv(patch: Record<string, string | undefined> = {}) {
   for (const k of MANAGED) delete process.env[k];
   Object.assign(process.env, BASE_ENV);
@@ -145,62 +144,13 @@ function scriptedClient(script: ScriptMsg[]) {
 }
 const toolUse = (id: string, name: string, input: unknown) => ({ type: "tool_use", id, name, input });
 
-// ---------------------------------------------------------------- fake Supabase (Auth + PostgREST profiles)
-interface SbUser { id: string; email: string; password: string; role: string | null; confirmed: boolean }
-class FakeSupabase {
-  users = new Map<string, SbUser>();
-  tokens = new Map<string, string>(); // access token -> user id
-  down = false;
-  calls: string[] = [];
-  add(email: string, role: string | null = "user", o: Partial<SbUser> = {}): string {
-    const id = crypto.randomUUID();
-    this.users.set(id, { id, email, password: PASSWORD, role, confirmed: true, ...o });
-    return id;
-  }
-  token(id: string): string {
-    const t = `eyJhbGciOiJFUzI1NiJ9.${randomBytes(24).toString("base64url")}.${randomBytes(32).toString("base64url")}`;
-    this.tokens.set(t, id);
-    return t;
-  }
-  fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
-    if (this.down) throw new TypeError("fetch failed");
-    const url = new URL(String(input));
-    const h = new Headers(init.headers);
-    this.calls.push(`${init.method ?? "GET"} ${url.pathname}`);
-    const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
-    if (url.origin !== SB_URL || h.get("apikey") !== SB_KEY) return j({ message: "Invalid API key" }, 401);
-    if (url.pathname === "/auth/v1/token") {
-      const b = JSON.parse(String(init.body));
-      const u = [...this.users.values()].find((x) => x.email === b.email);
-      if (!u || u.password !== b.password) return j({ error: "invalid_grant" }, 400);
-      return j({ access_token: this.token(u.id), user: { id: u.id, email: u.email } });
-    }
-    const uid = this.tokens.get((h.get("authorization") ?? "").replace(/^Bearer /, ""));
-    const u = uid ? this.users.get(uid) : undefined;
-    if (url.pathname === "/auth/v1/user") {
-      if (!u) return j({ msg: "invalid JWT" }, 401);
-      return j({ id: u.id, email: u.email, email_confirmed_at: u.confirmed ? "2026-12-13T00:00:00Z" : null, is_anonymous: false });
-    }
-    if (url.pathname === "/rest/v1/profiles") {
-      if (!u) return j({ message: "JWT invalid" }, 401);
-      const want = (url.searchParams.get("id") ?? "").replace(/^eq\./, "");
-      // Row Level Security: a user sees only their own row.
-      const rows = want === u.id && u.role !== null ? [{ role: u.role }] : [];
-      return j(rows);
-    }
-    return j({ error: "not found" }, 404);
-  };
-}
-let sb: FakeSupabase;
-let ADMIN = "";
-
 // ---------------------------------------------------------------- request helpers
 const ctxOf = (ip = "10.0.0.1", deploy = "branch-deploy") => ({ deploy: { context: deploy }, site: { id: "site-1" }, ip, requestId: "req-fixed" });
 interface ReqOpts { body?: unknown; cookie?: string; ip?: string; deploy?: string; headers?: Record<string, string>; omit?: string[] }
 function mk(path: string, method: string, o: ReqOpts = {}): [Request, any] {
   const h: Record<string, string> = {};
   if (method === "POST") Object.assign(h, { origin: ORIGIN, "content-type": "application/json", "x-energyiq-studio": "1" });
-  if (o.cookie) h.authorization = `Bearer ${o.cookie}`; // "cookie" now carries the Supabase access token
+  if (o.cookie) h.cookie = o.cookie;
   Object.assign(h, o.headers);
   for (const k of o.omit ?? []) delete h[k];
   const req = new Request(ORIGIN + path, { method, headers: h, body: method === "POST" ? JSON.stringify(o.body ?? {}) : undefined });
@@ -208,9 +158,10 @@ function mk(path: string, method: string, o: ReqOpts = {}): [Request, any] {
 }
 const call = (fn: (r: Request, c: any) => Promise<Response | void>, path: string, method: string, o: ReqOpts = {}) => fn(...mk(path, method, o)) as Promise<Response>;
 
-/** Signs the super_admin in (as the browser would with Supabase) and returns the access token. */
-async function login(_ip = "10.0.0.1") {
-  return { cookie: sb.token(ADMIN) };
+async function login(ip = "10.0.0.1", password = PASSWORD) {
+  const res = await call(loginFn, "/api/studio/login", "POST", { body: { password }, ip });
+  const setCookie = res.headers.get("set-cookie") ?? "";
+  return { res, setCookie, cookie: setCookie.split(";")[0] };
 }
 
 let store: MemoryStudioStore;
@@ -224,9 +175,6 @@ beforeEach(() => {
   setStudioStore(store);
   setGithubFetch(gh.fetch as typeof fetch);
   setChatClientFactory(null);
-  sb = new FakeSupabase();
-  ADMIN = sb.add("owner@example.test", "super_admin");
-  setSupabaseFetch(sb.fetch as typeof fetch);
 });
 
 const deps = () => {
@@ -249,7 +197,7 @@ const approve = (cookie: string, id: string, body: unknown) => call(proposalsFn,
 const allAudit = async () => { const out: any[] = []; for (const k of await store.list("audit/")) out.push((await store.get(k))!.data); return out; };
 
 const STUDIO_ENDPOINTS: Array<[string, any, string, string]> = [
-  ["logout", logoutFn, "/api/studio/logout", "POST"],
+  ["login", loginFn, "/api/studio/login", "POST"], ["logout", logoutFn, "/api/studio/logout", "POST"],
   ["session", sessionFn, "/api/studio/session", "GET"], ["roster", rosterFn, "/api/studio/roster", "GET"],
   ["audit", auditFn, "/api/studio/audit", "GET"], ["proposals", proposalsFn, "/api/studio/proposals", "GET"],
   ["chat-status", chatStatusFn, "/api/studio/chat-status", "GET"], ["chat-background", chatBgFn, "/.netlify/functions/studio-chat-background", "POST"],
@@ -268,8 +216,8 @@ describe("case 1: fail-closed configuration", () => {
   });
   test("each missing or malformed variable gives 503 that never names it", async () => {
     const bad: Array<[string, string | undefined]> = [
-      ["SUPABASE_URL", undefined], ["SUPABASE_URL", "Production only"], ["SUPABASE_URL", "http://proj.supabase.test"], ["SUPABASE_URL", SB_URL + "/rest/v1"],
-      ["SUPABASE_PUBLISHABLE_KEY", undefined], ["SUPABASE_PUBLISHABLE_KEY", "sb_secret_" + "x".repeat(30)], ["SESSION_SECRET", undefined], ["SESSION_SECRET", "short"],
+      ["CONSOLE_PASSWORD_HASH", undefined], ["CONSOLE_PASSWORD_HASH", "plaintext"], ["CONSOLE_PASSWORD_HASH", PASSWORD_HASH.replace("$32768$", "$1000$")],
+      ["CONSOLE_PASSWORD_HASH", PASSWORD_HASH.replace("$8$1$", "$8$2$")], ["SESSION_SECRET", undefined], ["SESSION_SECRET", "short"],
       ["GITHUB_TOKEN", undefined], ["GITHUB_REPO", undefined], ["GITHUB_REPO", "no-slash"], ["GITHUB_REPO", "a/b/c"],
       ["STUDIO_TARGET_BRANCH", "feature/../main"], ["STUDIO_TARGET_BRANCH", "bad branch"],
     ];
@@ -280,7 +228,7 @@ describe("case 1: fail-closed configuration", () => {
         assert.equal(res.status, 503, `${name} with ${k}=${v}`);
         const text = await res.text();
         assert.equal(JSON.parse(text).error, "Studio unavailable");
-        for (const n of ["SUPABASE", "SESSION_SECRET", "GITHUB", "STUDIO_TARGET_BRANCH"]) assert.ok(!text.includes(n), `response leaks ${n}`);
+        for (const n of ["CONSOLE_PASSWORD_HASH", "SESSION_SECRET", "GITHUB", "STUDIO_TARGET_BRANCH"]) assert.ok(!text.includes(n), `response leaks ${n}`);
       }
     }
   });
@@ -300,85 +248,82 @@ describe("case 1: fail-closed configuration", () => {
 });
 
 // ================================================================ case 2
-describe("case 2: Supabase authentication and the super_admin role", () => {
-  test("a confirmed super_admin is authenticated; the session reports email and role", async () => {
-    const { cookie } = await login();
-    const s = await (await call(sessionFn, "/api/studio/session", "GET", { cookie })).json();
+describe("case 2: login, constant-time path and lockout", () => {
+  test("right password sets a hardened cookie; wrong password gets 401", async () => {
+    const ok = await login();
+    assert.equal(ok.res.status, 200);
+    assert.match(ok.setCookie, new RegExp(`^${COOKIE_NAME}=[\\w-]+\\.[\\w-]+; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800$`));
+    assert.ok(!ok.setCookie.includes("Domain"));
+    assert.equal((await login("10.0.0.2", "wrong password here")).res.status, 401);
+    const s = await (await call(sessionFn, "/api/studio/session", "GET", { cookie: ok.cookie })).json();
     assert.equal(s.authenticated, true);
-    assert.equal(s.email, "owner@example.test");
-    assert.equal(s.role, "super_admin");
-    assert.equal((await call(auditFn, "/api/studio/audit", "GET", { cookie })).status, 200);
+    assert.equal(s.branch, BRANCH);
+    assert.deepEqual(await (await call(sessionFn, "/api/studio/session", "GET")).json(), { authenticated: false });
   });
-  test("an ordinary signed-in user is refused on every protected endpoint", async () => {
-    const user = sb.token(sb.add("student@example.test", "user"));
-    const s = await (await call(sessionFn, "/api/studio/session", "GET", { cookie: user })).json();
-    assert.deepEqual([s.authenticated, s.signedIn, s.role], [false, true, "user"]);
-    assert.equal((await call(auditFn, "/api/studio/audit", "GET", { cookie: user })).status, 403);
-    assert.equal((await call(proposalsFn, "/api/studio/proposals", "GET", { cookie: user })).status, 403);
-    assert.equal((await call(rosterFn, "/api/studio/roster", "GET", { cookie: user })).status, 404, "the roster stays hidden");
-    assert.equal((await call(chatStatusFn, `/api/studio/chat-status?id=${crypto.randomUUID()}`, "GET", { cookie: user })).status, 403);
-    const { id, hash } = await makeProposal();
-    gh.calls.length = 0;
-    // Even with the right account password, an ordinary user cannot approve or reject.
-    assert.equal((await approve(user, id, { password: PASSWORD, contentHash: hash })).status, 403);
-    assert.equal((await call(proposalsFn, `/api/studio/proposals/${id}/reject`, "POST", { cookie: user })).status, 403);
-    assert.equal(gh.count("POST", /./), 0, "nothing was written to GitHub");
-    const fake = scriptedClient([{ content: [{ type: "text", text: "x" }], stop_reason: "end_turn" }]);
-    setChatClientFactory(() => fake.client);
-    await call(chatBgFn, "/.netlify/functions/studio-chat-background", "POST", { cookie: user, body: { jobId: crypto.randomUUID(), agent: "software-architect", messages: [{ role: "user", content: "hi" }] } });
-    assert.equal(fake.calls.length, 0, "an ordinary user never reaches a technical agent");
+  test("wrong, right and locked-out attempts all run scrypt", async () => {
+    const timed = async (ip: string, pw: string) => { const t = performance.now(); const r = await login(ip, pw); return { ms: performance.now() - t, status: r.res.status }; };
+    const wrong = await timed("10.1.0.1", "nope nope nope nope");
+    const right = await timed("10.1.0.2", PASSWORD);
+    for (let i = 0; i < 5; i++) await login("10.1.0.3", "nope nope nope nope");
+    const locked = await timed("10.1.0.3", PASSWORD);
+    assert.deepEqual([wrong.status, right.status, locked.status], [401, 200, 429]);
+    for (const t of [wrong, right, locked]) assert.ok(t.ms > 15, `attempt took ${t.ms}ms: scrypt must run`);
   });
-  test("visitors, forged, revoked, unconfirmed and profile-less tokens get 401; Supabase down fails closed", async () => {
-    const status = (cookie?: string) => call(auditFn, "/api/studio/audit", "GET", { cookie }).then((r) => r.status);
-    assert.equal(await status(), 401, "no token");
-    assert.equal(await status("not-a-jwt"), 401, "malformed");
-    assert.equal(await status(`eyJhbGciOiJIUzI1NiJ9.${"a".repeat(30)}.${"b".repeat(43)}`), 401, "forged token Supabase does not know");
-    const t = sb.token(ADMIN); sb.tokens.delete(t);
-    assert.equal(await status(t), 401, "revoked or expired token");
-    assert.equal(await status(sb.token(sb.add("new@example.test", "super_admin", { confirmed: false }))), 401, "email not confirmed");
-    assert.equal(await status(sb.token(sb.add("orphan@example.test", null))), 401, "no profile row");
-    const { cookie } = await login();
-    sb.down = true;
-    assert.equal(await status(cookie), 401, "Supabase unreachable: refuse");
+  test("the IP locks after 5 failures and a locked-out correct password still fails", async () => {
+    for (let i = 0; i < 5; i++) assert.equal((await login("10.2.0.1", "nope nope nope nope")).res.status, 401);
+    const r = await login("10.2.0.1");
+    assert.equal(r.res.status, 429);
+    assert.equal(r.res.headers.get("set-cookie"), null);
+    assert.equal((await login("10.2.0.9")).res.status, 200, "a different IP is unaffected");
+    const raw = JSON.stringify([...store.data.entries()]);
+    assert.ok(!raw.includes("10.2.0.1"), "raw IPs are never stored");
   });
-  test("the retired password gate cannot bypass Supabase", async () => {
-    resetEnv({ CONSOLE_PASSWORD_HASH: LEGACY_HASH });
-    const legacy = new Request(ORIGIN + "/api/studio/audit", { headers: { cookie: "__Host-eiq_studio=anything.value" } });
-    assert.equal((await auditFn(legacy, ctxOf()) as Response).status, 401, "an old session cookie is ignored");
-    const basic = new Request(ORIGIN + "/api/studio/audit", { headers: { authorization: `Basic ${Buffer.from("owner:" + PASSWORD).toString("base64")}` } });
-    assert.equal((await auditFn(basic, ctxOf()) as Response).status, 401);
-    const c = loadStudioConfig("branch-deploy");
-    assert.ok(c.ok && !("passwordHash" in c.cfg), "the config no longer carries a password hash");
-  });
-  test("a role written into the token or request body is ignored; only the profiles row counts", async () => {
-    const uid = sb.add("sneaky@example.test", "user");
-    const tok = sb.token(uid);
-    const res = await call(auditFn, "/api/studio/audit?role=super_admin", "GET", { cookie: tok, headers: { "x-role": "super_admin" } });
-    assert.equal(res.status, 403);
-    sb.users.get(uid)!.role = "super_admin"; // promoted by the owner in the SQL editor
-    assert.equal((await call(auditFn, "/api/studio/audit", "GET", { cookie: tok })).status, 200, "promotion takes effect on the next request");
-    sb.users.get(uid)!.role = "user"; // demoted
-    assert.equal((await call(auditFn, "/api/studio/audit", "GET", { cookie: tok })).status, 403, "demotion takes effect at once");
-  });
-  test("step-up on approve checks the account password with Supabase, with lockout", async () => {
-    const { id, hash } = await makeProposal();
-    const { cookie } = await login();
-    for (let i = 0; i < 5; i++) assert.equal((await call(proposalsFn, `/api/studio/proposals/${id}/approve`, "POST", { cookie, ip: "10.2.0.1", body: { password: "nope nope nope", contentHash: hash } })).status, 401);
-    const locked = await call(proposalsFn, `/api/studio/proposals/${id}/approve`, "POST", { cookie, ip: "10.2.0.1", body: { password: PASSWORD, contentHash: hash } });
-    assert.equal(locked.status, 429, "the IP is locked even with the right password");
-    assert.equal(gh.count("POST", /./), 0);
-    const ok = await call(proposalsFn, `/api/studio/proposals/${id}/approve`, "POST", { cookie, ip: "10.2.0.9", body: { password: PASSWORD, contentHash: hash } });
-    assert.equal(ok.status, 200, "a different IP is unaffected");
+  test("20 failures in total trigger the global lock", async () => {
+    for (let ip = 1; ip <= 5; ip++) for (let i = 0; i < 4; i++) assert.equal((await login(`10.3.0.${ip}`, "nope nope nope nope")).res.status, 401);
+    assert.equal((await login("10.3.0.99")).res.status, 429, "fresh IP, correct password, global lock");
   });
 });
 
-describe("case 3: session endpoints", () => {
-  test("logout records the sign-out and clears the retired cookie", async () => {
+// ================================================================ case 3
+describe("case 3: session and cookie validation", () => {
+  const status = (cookie?: string, ip?: string, deploy?: string) => call(auditFn, "/api/studio/audit", "GET", { cookie, ip, deploy }).then((r) => r.status);
+  test("a valid session works; every tampered or stale variant gets 401", async () => {
+    const { cookie } = await login();
+    assert.equal(await status(cookie), 200);
+    assert.equal(await status(), 401, "no cookie");
+
+    const [name, value] = cookie.split("=");
+    const [body, mac] = value.split(".");
+    assert.equal(await status(`${name}=${body}.${mac.slice(0, -2)}${mac.endsWith("A") ? "B" : "A"}A`), 401, "tampered MAC");
+    const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, "base64url").toString()), exp: Date.now() + 1e9 })).toString("base64url");
+    assert.equal(await status(`${name}=${forged}.${mac}`), 401, "payload changed, old MAC");
+
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString());
+    const c = loadStudioConfig("branch-deploy");
+    assert.ok(c.ok);
+    assert.equal(await status(`${name}=${signCookie(c.cfg, { ...payload, exp: Date.now() - 1000 })}`), 401, "expired cookie");
+    assert.equal(await status(`${name}=${signCookie(c.cfg, { ...payload, site: "other-site" })}`), 401, "wrong site");
+    assert.equal(await status(cookie, "10.0.0.1", "dev"), 401, "wrong deploy context");
+  });
+  test("an idle session (30 min), an over-age record and a deleted record give 401", async () => {
+    const { cookie } = await login();
+    const key = [...store.data.keys()].find((k) => k.startsWith("sessions/"))!;
+    const rec = JSON.parse(store.data.get(key)!.json);
+    await store.put(key, { ...rec, lastSeen: Date.now() - 31 * 60_000 });
+    assert.equal(await status(cookie), 401, "idle");
+    await store.put(key, { ...rec, exp: Date.now() - 1 });
+    assert.equal(await status(cookie), 401, "record expired");
+    await store.put(key, { ...rec, lastSeen: Date.now() - 6 * 60_000 });
+    assert.equal(await status(cookie), 200, "5 to 30 min idle still valid");
+    await store.delete(key);
+    assert.equal(await status(cookie), 401, "deleted record");
+  });
+  test("logout deletes the record and clears the cookie", async () => {
     const { cookie } = await login();
     const out = await call(logoutFn, "/api/studio/logout", "POST", { cookie });
     assert.equal(out.status, 200);
     assert.match(out.headers.get("set-cookie") ?? "", /Max-Age=0/);
-    assert.ok((await allAudit()).some((e) => e.event === "logout"));
+    assert.equal(await status(cookie), 401);
   });
   test("roster is technical agents for a session and 404 without one", async () => {
     assert.equal((await call(rosterFn, "/api/studio/roster", "GET")).status, 404);
@@ -395,7 +340,7 @@ describe("case 4: CSRF checks on every POST", () => {
   test("missing or wrong Origin, content type or x-energyiq-studio header gives 403", async () => {
     const { cookie } = await login();
     const posts: Array<[any, string, unknown]> = [
-      [logoutFn, "/api/studio/logout", {}],
+      [loginFn, "/api/studio/login", { password: PASSWORD }], [logoutFn, "/api/studio/logout", {}],
       [proposalsFn, "/api/studio/proposals/00000000-0000-4000-8000-000000000000/reject", {}],
       [proposalsFn, "/api/studio/proposals/00000000-0000-4000-8000-000000000000/approve", { password: PASSWORD, contentHash: "0".repeat(64) }],
     ];
@@ -407,10 +352,10 @@ describe("case 4: CSRF checks on every POST", () => {
     for (const [fn, path, body] of posts) {
       for (const [label, v] of variants) assert.equal((await call(fn, path, "POST", { body, cookie, ...v })).status, 403, `${path} ${label}`);
     }
-    assert.equal((await call(logoutFn, "/api/studio/logout", "POST", { body: {}, cookie })).status, 200, "a complete request passes");
+    assert.equal((await call(loginFn, "/api/studio/login", "POST", { body: { password: PASSWORD } })).status, 200, "a complete request passes");
   });
   test("wrong HTTP methods get 405", async () => {
-    assert.equal((await call(logoutFn, "/api/studio/logout", "GET")).status, 405);
+    assert.equal((await call(loginFn, "/api/studio/login", "GET")).status, 405);
     assert.equal((await call(sessionFn, "/api/studio/session", "POST")).status, 405);
   });
 });
@@ -651,7 +596,7 @@ describe("approve flow (cases 9-14)", () => {
     resetEnv({ STUDIO_TARGET_BRANCH: "main", STUDIO_ALLOW_MAIN: "true" });
     assert.equal((await call(sessionFn, "/api/studio/session", "GET")).status, 200);
     resetEnv({ STUDIO_ALLOW_MAIN: "true" }); // default branch stays the dev branch
-    assert.equal((await (await call(sessionFn, "/api/studio/session", "GET", { cookie: (await login()).cookie })).json()).authenticated, true);
+    assert.equal((await (await call(loginFn, "/api/studio/login", "POST", { body: { password: PASSWORD }, ip: "10.8.0.1" })).json()).authenticated, true);
     assert.equal(loadStudioConfig("production").ok, false);
     const c = loadStudioConfig("branch-deploy");
     assert.ok(c.ok && c.cfg.branch === BRANCH, "default target is the development branch");
@@ -788,7 +733,7 @@ describe("Studio chat runner", () => {
     }
     assert.equal(fake.calls.length, 0);
     const { jobId } = await chat([{ content: [{ type: "text", text: "mine" }], stop_reason: "end_turn" }]);
-    const other = { cookie: sb.token(sb.add("admin2@example.test", "super_admin")) }; // a different super_admin
+    const other = await login("10.6.0.1");
     assert.equal((await call(chatStatusFn, `/api/studio/chat-status?id=${jobId}`, "GET", { cookie: other.cookie })).status, 404);
     assert.equal((await call(chatStatusFn, "/api/studio/chat-status?id=bad", "GET", { cookie })).status, 400);
     assert.equal((await call(chatStatusFn, `/api/studio/chat-status?id=${jobId}`, "GET")).status, 401);
@@ -811,10 +756,10 @@ describe("case 16: audit log", () => {
     resetEnv({ GITHUB_REPO: "broken" });
     await call(sessionFn, "/api/studio/session", "GET");
     resetEnv();
-    // step-up failures x5 -> login_fail + lockout
+    // login_fail x5 -> lockout, then login_ok from another IP
+    for (let i = 0; i < 5; i++) await login("10.5.0.1", "wrong wrong wrong wrong");
+    await login("10.5.0.1");
     const { cookie } = await login("10.5.0.2");
-    const pf = await makeProposal({ summary: "Lockout probe", files: [{ path: "docs/l.md", op: "create", content: "l\n" }] });
-    for (let i = 0; i < 5; i++) await call(proposalsFn, `/api/studio/proposals/${pf.id}/approve`, "POST", { cookie, ip: "10.5.0.1", body: { password: "wrong wrong wrong wrong", contentHash: pf.hash } });
     // authz_denied (CSRF and no session)
     await call(logoutFn, "/api/studio/logout", "POST", { cookie, omit: ["origin"] });
     await call(auditFn, "/api/studio/audit", "GET");
@@ -848,17 +793,17 @@ describe("case 16: audit log", () => {
 
     const entries = await allAudit();
     const events = new Set(entries.map((e) => e.event));
-    for (const e of ["login_fail", "lockout", "logout", "authz_denied", "chat_turn", "file_read", "proposal_created", "proposal_approved", "proposal_rejected", "proposal_committed", "proposal_stale", "rate_limit", "kill_switch_block", "invalid_config"]) {
+    for (const e of ["login_ok", "login_fail", "lockout", "logout", "authz_denied", "chat_turn", "file_read", "proposal_created", "proposal_approved", "proposal_rejected", "proposal_committed", "proposal_stale", "rate_limit", "kill_switch_block", "invalid_config"]) {
       assert.ok(events.has(e), `audit event ${e} missing; got ${[...events].join(",")}`);
     }
     const dump = JSON.stringify(entries) + JSON.stringify([...store.data.keys()].filter((k) => k.startsWith("audit/")));
     const forbidden: Record<string, string> = {
-      password: PASSWORD, "publishable key": SB_KEY, "session secret": SESSION_SECRET, "github token": TOKEN, "anthropic key": API_KEY,
-      "file body": "FILE-BODY-MARKER", "chat message": "MESSAGE-BODY-MARKER", "proposal content": "export const h = 2;", "access token": cookie, "raw ip": "10.5.0.2",
+      password: PASSWORD, "password hash": PASSWORD_HASH, "session secret": SESSION_SECRET, "github token": TOKEN, "anthropic key": API_KEY,
+      "file body": "FILE-BODY-MARKER", "chat message": "MESSAGE-BODY-MARKER", "proposal content": "export const h = 2;", "session cookie": cookie.split("=")[1], "raw ip": "10.5.0.2",
     };
     for (const [what, value] of Object.entries(forbidden)) assert.ok(!dump.includes(value), `audit log leaked ${what}`);
     for (const e of entries) assert.ok(e.ts && e.event, "every entry has a timestamp and an event");
-    const created = entries.find((e) => e.event === "proposal_created" && e.paths.includes("docs/note.md"))!;
+    const created = entries.find((e) => e.event === "proposal_created")!;
     assert.ok(created.paths.includes("docs/note.md") && created.sha256s.length === 2 && created.proposalId, "paths, hashes and ids are recorded");
     // append-only: there is no delete endpoint, and entries are never overwritten
     assert.equal(new Set((await store.list("audit/"))).size, entries.length);

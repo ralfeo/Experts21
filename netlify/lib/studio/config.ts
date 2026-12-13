@@ -2,13 +2,11 @@
 //   STUDIO_ENABLED !== "true"                       -> 404 (the Studio does not exist)
 //   missing/malformed variable, context not allowed -> 503 "Studio unavailable" (never names the variable)
 // The values of secrets never leave this module except through `secretValues()` (content scan only).
-// Authentication is Supabase (email + password, role super_admin in public.profiles). The former
-// CONSOLE_PASSWORD_HASH password gate is retired and is no longer read: it cannot bypass Supabase.
-import { loadSupabaseConfig, type SupabaseConfig } from "../supabase-auth.ts";
 
+export interface ScryptParams { N: number; r: number; p: number; salt: Buffer; hash: Buffer }
 
 export interface StudioConfig {
-  supabase: SupabaseConfig;
+  passwordHash: ScryptParams;
   sessionSecret: string;
   githubToken: string;
   repo: string;
@@ -24,6 +22,25 @@ export type ConfigCheck =
   | { ok: false; status: 404 | 503; code: string };
 
 export const DEFAULT_BRANCH = "claude/youthful-darwin-omz4l6";
+// Spec allows N up to 2^20. scrypt needs 128*N*r bytes (1 GB at 2^20), which does not fit a
+// Netlify Function, so the practical ceiling here is 2^18 (256 MB). Larger values fail closed.
+const MIN_N = 2 ** 15, MAX_N = 2 ** 18;
+
+const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+export function parseScryptHash(v: string | undefined): ScryptParams | null {
+  if (!v) return null;
+  const parts = v.trim().split("$");
+  if (parts.length !== 6 || parts[0] !== "scrypt") return null;
+  const [N, r, p] = [parts[1], parts[2], parts[3]].map((x) => (/^\d{1,8}$/.test(x) ? Number(x) : NaN));
+  if (!Number.isInteger(N) || N < MIN_N || N > MAX_N || (N & (N - 1)) !== 0) return null;
+  if (r !== 8 || p !== 1) return null;
+  if (!B64.test(parts[4]) || !B64.test(parts[5])) return null;
+  const salt = Buffer.from(parts[4], "base64"), hash = Buffer.from(parts[5], "base64");
+  if (salt.length < 16 || hash.length !== 32) return null;
+  return { N, r, p, salt, hash };
+}
+
 const posInt = (v: string | undefined, fallback: number) => {
   const n = Number.parseInt(v ?? "", 10);
   return Number.isFinite(n) && n > 0 ? n : fallback;
@@ -40,8 +57,8 @@ export function loadStudioConfig(deployContext: string | undefined, env: NodeJS.
   const prodOptIn = env.STUDIO_ALLOW_PRODUCTION_CONTEXT === "true";
   if (!deployContext || (deployContext === "production" && !prodOptIn) || !allowed.includes(deployContext)) return bad("context");
 
-  const supabase = loadSupabaseConfig(env);
-  if (!supabase) return bad("supabase");
+  const passwordHash = parseScryptHash(env.CONSOLE_PASSWORD_HASH);
+  if (!passwordHash) return bad("password_hash");
   const sessionSecret = env.SESSION_SECRET ?? "";
   if (!/^[A-Za-z0-9_-]{43,}$/.test(sessionSecret)) return bad("session_secret");
   const githubToken = env.GITHUB_TOKEN ?? "";
@@ -54,7 +71,7 @@ export function loadStudioConfig(deployContext: string | undefined, env: NodeJS.
   if (branch === "main" && env.STUDIO_ALLOW_MAIN !== "true") return bad("branch_main");
 
   const cfg: StudioConfig = {
-    supabase, sessionSecret, githubToken, repo, branch,
+    passwordHash, sessionSecret, githubToken, repo, branch,
     commitsEnabled: env.STUDIO_COMMITS_ENABLED !== "false" && env.STUDIO_COMMITS_ENABLED !== "0",
     caps: {
       tokens: posInt(env.STUDIO_DAILY_TOKEN_CAP, 3_000_000),

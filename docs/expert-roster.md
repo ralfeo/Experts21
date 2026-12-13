@@ -718,7 +718,6 @@ Every technical agent preloads the `secure-delivery-and-change-control` skill. O
 | T14 | `security-engineer` | Sasha | Cybersecurity, Identity & Access Engineer | opus | read-only | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards`, `regulatory-compliance-screen` |
 | T15 | `qa-engineer` | Tess | QA & Test Automation Engineer | sonnet | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards`, `calculation-verification`, `gas-network-simulation` |
 | T16 | `devops-engineer` | Devin | DevOps & Netlify Release Engineer | sonnet | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards` |
-| T17 | `supabase-auth-engineer` | Imani | Supabase Authentication & Authorization Engineer | opus | read/write | `secure-delivery-and-change-control`, `product-requirements-traceability`, `web-app-engineering-standards`, `supabase-auth-and-rls` (Step 11, added 2026-12-13) |
 
 ### Technical agent × skill matrix
 Column numbers match the T-numbers above.

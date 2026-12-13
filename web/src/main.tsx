@@ -19,8 +19,6 @@ const Resources = lazy(() => import("./pages/Resources"));
 const Workforce = lazy(() => import("./pages/Workforce"));
 // The Power Challenge (cinematic intro plus four scenes) is its own small lazy chunk.
 const Challenge = lazy(() => import("./pages/Challenge"));
-// Optional Supabase account page (also receives email confirmation and password reset links).
-const Account = lazy(() => import("./pages/Account"));
 
 function Page({ id, onExit }: { id: RouteId; onExit: (m: IntroMark, hash: string) => void }) {
   switch (id) {
@@ -32,7 +30,6 @@ function Page({ id, onExit }: { id: RouteId; onExit: (m: IntroMark, hash: string
     case "studio": return <Studio />;
     case "how-it-works": return <HowItWorks />;
     case "resources": return <Resources />;
-    case "account": return <Account />;
   }
 }
 
